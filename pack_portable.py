@@ -35,7 +35,7 @@ def copy_app_tree(app_dir, APP):
         src = os.path.join(APP, name)
         dst = os.path.join(app_dir, name)
         if os.path.isdir(src):
-            shutil.copytree(src, dst)
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns('README.md'))
         else:
             shutil.copy2(src, dst)
     required = ["main.js", "preload.js", "harness-client.js", "updater.js", "sysinfo.js", "boot-guard.js", "agent-dock.js", "media-response.js", "animation-loop-config.js", "llm-client.js", "character-card.js", "persona-store.js", "renderer/persona.js", "renderer/persona.css", "package.json",
