@@ -244,6 +244,16 @@
 
   /* ---------------- 摆放 ---------------- */
 
+  let pendingFrame = 0;
+  function followPet() {
+    if (pendingFrame || !chip || !chip.classList.contains('show') || document.body.classList.contains('island-on')) return;
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = 0;
+      place();
+      if (document.getElementById('pet')?.classList.contains('moving')) followPet();
+    });
+  }
+
   function place() {
     const petEl = document.getElementById('pet');
     if (!petEl || !chip || !pan) return;
@@ -287,6 +297,7 @@
     if (!pan) return;
     DK.open = false;
     pan.classList.remove('show');
+    paintChip();
     if (typeof touch === 'function') touch();
   }
   function toggle() { DK.open ? close() : open(); }
@@ -297,10 +308,12 @@
     build();
     DK.hintUntil = Date.now() + 25_000;      // 启动后先亮 25 秒，让人知道有这块面板
     paintMute();
+    paintChip();
+    followPet();
+    setTimeout(paintChip, 25_050);
     const h = host();
     if (!h) {
       if (warnEl) { warnEl.style.display = 'block'; warnEl.textContent = '浏览器演示模式：没有主进程通道，看板不可用（桌面版可用）。'; }
-      paintChip();
       return;
     }
     DK.ready = true;
@@ -308,15 +321,14 @@
     h.get().then(render).catch((e) => {
       if (warnEl) { warnEl.style.display = 'block'; warnEl.textContent = '看板服务没起来：' + ((e && e.message) || e); }
     });
-    setInterval(() => { paintChip(); if (DK.open) place(); }, 1000);   // 跟着桌宠走，顺便刷新"多久之前"
-    setInterval(() => { if (DK.open) { paintList(); paintDetail(); } }, 5000);
-    setTimeout(paintChip, 300);
+    setInterval(() => { if (DK.open) { paintList(); paintDetail(); place(); } }, 5000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
   window.DockUI = {
+    followPet,
     isOpen: () => DK.open,
     open: () => open(),
     close: () => close(),

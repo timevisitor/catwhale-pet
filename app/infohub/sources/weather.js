@@ -4,7 +4,7 @@
  *
  * 链路（零第三方依赖，全部 node 内置模块）：
  *   1. 定位：cfg.city 有值 → Open-Meteo Geocoding（中文名，language=zh）；
- *           否则 https://ipwho.is/ → 失败退 https://freeipapi.com/api/json
+ *           否则 https://ipwho.is/ → 失败退 https://free.freeipapi.com/api/v1/json
  *   2. 预报：https://api.open-meteo.com/v1/forecast
  *           current=temperature_2m,weather_code,relative_humidity_2m,
  *                   apparent_temperature,wind_speed_10m
@@ -323,7 +323,7 @@ function num(v, digits) {
 /* ------------------------------------------------------------------ *
  * 工厂
  * ------------------------------------------------------------------ */
-module.exports = function create(ctx) {
+module.exports = function create(ctx, getJson = httpGetJson) {
   const cfg = () => ctx.cfg() || {};
   const log = (m) => { try { ctx.log(m); } catch (e) {} };
   const clock = () => (typeof ctx.now === 'function' ? ctx.now() : Date.now());
@@ -345,9 +345,9 @@ module.exports = function create(ctx) {
   async function geocode(city) {
     const url = 'https://geocoding-api.open-meteo.com/v1/search?name='
       + encodeURIComponent(city) + '&count=1&language=zh&format=json';
-    const j = await httpGetJson(url, HTTP_TIMEOUT_MS);
+    const j = await getJson(url, HTTP_TIMEOUT_MS);
     const r = j && Array.isArray(j.results) ? j.results[0] : null;
-    if (!r || !Number.isFinite(Number(r.latitude))) throw new Error('查不到城市「' + city + '」');
+    if (!validCoords(r)) throw new Error('查不到城市「' + city + '」');
     return {
       city: String(r.name || city),
       lat: Number(r.latitude),
@@ -360,8 +360,8 @@ module.exports = function create(ctx) {
   async function locateByIp() {
     // 1) ipwho.is
     try {
-      const j = await httpGetJson('https://ipwho.is/', HTTP_TIMEOUT_MS);
-      if (j && j.success !== false && Number.isFinite(Number(j.latitude))) {
+      const j = await getJson('https://ipwho.is/', HTTP_TIMEOUT_MS);
+      if (j && j.success !== false && validCoords(j)) {
         return {
           city: String(j.city || j.region || j.country || '未知城市'),
           lat: Number(j.latitude),
@@ -374,14 +374,19 @@ module.exports = function create(ctx) {
       log('ipwho.is 定位失败：' + e.message);
     }
     // 2) freeipapi.com
-    const j2 = await httpGetJson('https://freeipapi.com/api/json', HTTP_TIMEOUT_MS);
-    if (!j2 || !Number.isFinite(Number(j2.latitude))) throw new Error('IP 定位全部失败');
+    const j2 = await getJson('https://free.freeipapi.com/api/v1/json', HTTP_TIMEOUT_MS);
+    if (!validCoords(j2)) throw new Error('IP 定位全部失败');
     return {
       city: String(j2.cityName || j2.regionName || j2.countryName || '未知城市'),
       lat: Number(j2.latitude),
       lon: Number(j2.longitude),
       source: 'freeipapi.com',
     };
+  }
+
+  function validCoords(p) {
+    return p && String(p.latitude ?? '').trim() && String(p.longitude ?? '').trim() &&
+      Math.abs(Number(p.latitude)) <= 90 && Math.abs(Number(p.longitude)) <= 180;
   }
 
   async function resolvePlace(force) {
@@ -469,7 +474,7 @@ module.exports = function create(ctx) {
       try {
         const p = await resolvePlace(false);
         const left = Math.max(3000, deadline - clock());
-        const j = await httpGetJson(buildUrl(p), Math.min(HTTP_TIMEOUT_MS, left));
+        const j = await getJson(buildUrl(p), Math.min(HTTP_TIMEOUT_MS, left));
         if (!j || !j.current) throw new Error('预报返回缺少 current 字段');
         const data = shape(p, j);
         lastData = data;

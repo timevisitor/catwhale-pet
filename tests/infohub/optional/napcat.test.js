@@ -1,9 +1,9 @@
 'use strict';
 /* =====================================================================
-   tests/infohub/napcat.test.js —— napcat 源模块测试（零依赖，自带 assert）
+   tests/infohub/optional/napcat.test.js —— napcat 源模块测试（零依赖，自带 assert）
    自带一个 node:net 假 OneBot WS 服务端（真握手 + 掩码帧解析），
    分别驱动「原生 WebSocket」与「内建 WsLite」两条链路。
-   跑法：node tests/infohub/napcat.test.js
+   跑法：node tests/infohub/optional/napcat.test.js
    ===================================================================== */
 
 const assert = require('node:assert');
@@ -11,7 +11,8 @@ const net = require('node:net');
 const crypto = require('node:crypto');
 const path = require('node:path');
 
-const createNapcat = require(path.join(__dirname, '..', '..', 'app', 'infohub', 'sources', 'napcat.js'));
+const appDir = path.resolve(__dirname, '../../../app');
+const createNapcat = require(path.join(appDir, 'infohub', 'sources', 'optional', 'napcat.js'));
 
 /* ---------------- 极简断言框架 ---------------- */
 let pass = 0;
@@ -123,7 +124,7 @@ function makeCtx(cfgOver, events) {
     snapshot: () => {},
     log: () => {},
     dataDir: __dirname,
-    appDir: path.join(__dirname, '..', '..', 'app'),
+    appDir,
     paths: {},
   };
 }

@@ -140,6 +140,28 @@ test('缺字段的响应不炸（空 daily）', () => {
   assert.strictEqual(d.text, '未知');
 });
 
+test('主定位限流或缺少经度时改用备用接口，重复刷新复用预报', async () => {
+  for (const limited of [true, false]) {
+    const { ctx, snaps } = makeCtx({ t: Date.now() });
+    const calls = [];
+    const w = create(ctx, async url => {
+      calls.push(url);
+      if (url === 'https://ipwho.is/') {
+        if (limited) throw new Error('HTTP 429');
+        return { latitude: 32 };
+      }
+      if (url === 'https://free.freeipapi.com/api/v1/json')
+        return { cityName: '北京', latitude: 39.9, longitude: 116.4 };
+      assert.match(url, /forecast\?latitude=39\.9&longitude=116\.4&/);
+      return SAMPLE;
+    });
+    assert.ok((await w.probe()).ok);
+    assert.strictEqual(snaps[0].data.city, '北京');
+    assert.strictEqual((await w.refresh()).cached, true);
+    assert.strictEqual(calls.length, 3);
+  }
+});
+
 /* ---------------- 联网用例 ---------------- */
 
 test('真实调通：拿到城市 + 温度 + 7 日', async () => {

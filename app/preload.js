@@ -4,6 +4,13 @@ contextBridge.exposeInMainWorld('petHost', {
   setInteractive: (on) => ipcRenderer.send('pet:interactive', on),
   cursorPosition: () => ipcRenderer.invoke('pet:cursor'),
   saveState: (s) => ipcRenderer.send('pet:save', s),
+  setPointerPref: (key, value) => ipcRenderer.send('pet:pointer-prefs', key, value),
+  onPointerPrefs: (cb) => {
+    const listener = (_event, prefs) => cb(prefs);
+    ipcRenderer.on('pet:pointer-prefs', listener);
+    ipcRenderer.send('pet:pointer-prefs');
+    return () => ipcRenderer.removeListener('pet:pointer-prefs', listener);
+  },
 
   /* ---- 文件搜索（Everything / es.exe，全部在主进程执行）---- */
   search: (query, limit) => ipcRenderer.invoke('everything:search', { query, limit }),

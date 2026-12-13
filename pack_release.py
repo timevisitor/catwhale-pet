@@ -90,7 +90,9 @@ def write_readme(path):
 
 【鼠标怎么用】
   拖动角色        = 抓着状态，松开 = 落下接待机
-  单击角色        = 互动一下（摇尾巴）
+  单击角色        = 随机互动
+  鼠标左右轻扫头部 = 摸摸头（不用按键，可在控制面板关闭）
+  角色鼠标穿透    = 托盘右键开启或关闭，开启后光标靠近角色时自动淡出
   右键角色        = 打开菜单（菜单从抬手指的方向弹出）
   屏幕其它地方    = 点击穿透，跟你平时一样操作，不受影响
   托盘图标        = 控制面板 / 大小 / 开机自启 / 设置 / 退出
@@ -192,7 +194,7 @@ def copy_app_tree(app_dir, APP):
         else:
             shutil.copy2(src, dst)
     required = ["main.js", "preload.js", "harness-client.js", "updater.js", "sysinfo.js", "agent-dock.js", "media-response.js", "animation-loop-config.js", "walk-config.js", "llm-client.js", "character-card.js", "persona-store.js", "renderer/persona.js", "renderer/persona.css",
-                "package.json", "renderer/index.html", "renderer/animation-loop.js", "renderer/emotion.js", "renderer/walk-geom.js", "renderer/walk-command.js", "tools/sysinfo.ps1", "harness-sdk/pet-sdk.patch.yml",
+                "package.json", "renderer/index.html", "renderer/animation-loop.js", "renderer/emotion.js", "renderer/pet-pointer.js", "renderer/walk-geom.js", "renderer/walk-command.js", "tools/sysinfo.ps1", "harness-sdk/pet-sdk.patch.yml",
                 # 桌面走动：素材（两方向）+ 几何/指令模块（缺任一 → 走动退化成默认动作或整段失效）
                 "renderer/assets/video/walk_left.webm", "renderer/assets/video/walk_right.webm",
                 # 本地媒体演出：探测脚本 + 判定模块（缺任一 → 功能静默失效，所以放进硬性断言）

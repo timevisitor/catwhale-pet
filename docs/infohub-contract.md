@@ -140,7 +140,7 @@ ctx.snapshot('mail', { list: [...] });
 - 使用虚构数据和隔离配置验收，不记录账户、真实通知或凭据。
 
 ### 4.6 `app/infohub/sources/weather.js` —— 天气
-- `https://ipwho.is/` 取大致城市（失败退 `https://freeipapi.com/api/json`）；`https://api.open-meteo.com/v1/forecast` 取实况+7 日（`current=temperature_2m,weather_code,relative_humidity_2m,apparent_temperature,wind_speed_10m` + `daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code`）。
+- `https://ipwho.is/` 取大致城市（失败退 `https://free.freeipapi.com/api/v1/json`）；`https://api.open-meteo.com/v1/forecast` 取实况+7 日（`current=temperature_2m,weather_code,relative_humidity_2m,apparent_temperature,wind_speed_10m` + `daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code`）。
 - 中文城市名支持：`cfg.city` 填了就 `https://geocoding-api.open-meteo.com/v1/search?name=<city>&language=zh`。
 - 15 分钟刷新，30 秒内重复请求直接返回缓存。WMO code → 中文现象（自建映射表，零依赖）。
 - **验收**：真实调通并贴出返回的城市/温度。

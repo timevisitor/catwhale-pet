@@ -54,6 +54,28 @@
     transform:scale(1);
   }
   #pet video.active,#pet video.leaving{opacity:1;}
+  /* 缩放、位移后的皮肤有时超出原画布，事件仍交给 #pet 统一处理。 */
+  #pet:not(.pass-through) video.active{pointer-events:auto;}
+  #pet.pass-through{pointer-events:none;transition:opacity .16s ease;}
+  #pet.pass-through.near{opacity:.16;}
+  #shadow.near{opacity:0;}
+  .pet-heart{
+    position:fixed;pointer-events:none;z-index:11;
+    font-family:"Segoe UI Symbol",sans-serif;line-height:1;
+    color:#ff7891;-webkit-text-stroke:1px #fff5ed;
+    text-shadow:0 2px 4px #ad34504d;
+    animation:pet-heart-rise .95s ease-out both;
+  }
+  @keyframes pet-heart-rise{
+    0%{opacity:0;transform:translate(-50%,0) scale(.55);}
+    22%{opacity:1;}
+    55%{opacity:1;transform:translate(calc(-50% + var(--drift)), -1.35em) scale(1.1);}
+    100%{opacity:0;transform:translate(calc(-50% + var(--drift)), -2.4em) scale(.8);}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .pet-heart{display:none;}
+    #pet.pass-through{transition:none;}
+  }
   /* .leaving：上一个动作已经暂停，但下一路视频还没解出第一帧 —— 这一帧先留着，
      否则中间会透明几帧（角色「闪一下」）。新视频一出帧就摘掉，走上面那条 .12s 淡出。 */
   #shadow{
@@ -195,7 +217,7 @@
   /* ---------- 控制面板 ---------- */
   #panel{
     position:fixed; left:16px; top:16px; z-index:100;
-    width:262px; padding:14px;
+    width:262px; padding:14px; max-height:calc(100vh - 32px); overflow-y:auto;
     background:var(--ui-bg); border:1px solid var(--ui-border);
     border-radius:14px; backdrop-filter:blur(10px);
     box-shadow:0 12px 30px rgba(0,0,0,.4); font-size:13px;
@@ -209,6 +231,12 @@
   .row input[type=range]{flex:1;accent-color:var(--accent);height:18px;}
   .row .val{flex:0 0 44px;text-align:right;color:var(--ui-dim);font-size:12px;font-variant-numeric:tabular-nums;}
   .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;}
+  #panel .row input{min-width:0;}
+  #panel #btnStroke:disabled{opacity:.5;cursor:default;}
+  #panel details{margin-top:10px;border-top:1px solid rgba(103,112,106,.25);}
+  #panel summary{cursor:pointer;font-size:12px;padding-top:9px;color:var(--ui-dim);}
+  #btnTask{grid-column:1/-1;}
+  #btnStroke:has(+ #btnPass[hidden]){grid-column:1/-1;}
   button{
     font:inherit;color:var(--ui-fg);background:rgba(255,255,255,.07);
     border:1px solid var(--ui-border);border-radius:9px;padding:7px 8px;cursor:pointer;
@@ -735,28 +763,32 @@ body.island-on #dockchip{display:none !important}
 <div id="panel">
   <h1>DeepSeek-猫鲸 <span id="fpsInfo"></span></h1>
   <div id="stateLine">—</div>
-  <div class="row"><label>大小</label><input id="size" type="range" min="120" max="620" value="340"><div class="val" id="sizeVal">340</div></div>
-  <div class="row"><label>速度</label><input id="speed" type="range" min="50" max="200" value="100"><div class="val" id="speedVal">1.0x</div></div>
+  <div class="row"><label for="size">大小</label><input id="size" type="range" min="120" max="620" value="340"><div class="val" id="sizeVal">340</div></div>
+  <div class="row"><label for="speed">速度</label><input id="speed" type="range" min="50" max="200" value="100"><div class="val" id="speedVal">1.0x</div></div>
   <div class="sep"></div>
   <div class="btns">
     <button id="btnMenu">打开菜单</button>
     <button id="btnSettings">⚙ 设置</button>
   </div>
   <div class="btns">
-    <button id="btnTask">模拟长任务</button>
-  </div>
-  <div class="btns">
     <button id="btnAuto" class="on">自动行为</button>
     <button id="btnShadow" class="on">脚下阴影</button>
-    <button id="btnBg">切换背景</button>
-    <button id="btnGhost">透明模式</button>
+    <button id="btnStroke" aria-pressed="true" class="on">摸头互动</button>
+    <button id="btnPass" aria-pressed="false" hidden>角色鼠标穿透</button>
   </div>
   <div class="hint">
-    拖动 = 抓着状态，松手 = 落下接待机<br>
-    单击角色 = 互动一下 · 右键 = 打开菜单<br>
-    Ctrl+Shift+D 聊天 · Ctrl+Shift+F 文件搜索<br>
-    按 H 隐藏面板 · 闲置 12 秒后自己摇尾/忙起来
+    <span id="pointerHint">在头上左右轻扫，无需按键</span><br>
+    <span id="dragHint">单击互动 · 拖动搬家 · 右键菜单<br></span>
+    H 收起面板 · 空格随机互动
   </div>
+  <details>
+    <summary>演示工具</summary>
+    <div class="btns">
+      <button id="btnBg">切换背景</button>
+      <button id="btnGhost">透明背景</button>
+      <button id="btnTask">模拟长任务</button>
+    </div>
+  </details>
 </div>
 <div id="walksel" aria-hidden="true">
   <div class="wshint">拖拽框选走动范围 · Esc 取消</div>
@@ -769,6 +801,7 @@ body.island-on #dockchip{display:none !important}
 <script src="walk-command.js"></script>
 <script src="animation-loop.js"></script>
 <script src="emotion.js"></script>
+<script src="pet-pointer.js"></script>
 <script src="media-show-page.js"></script>
 <script src="island-anchor.js"></script>
 <script>
@@ -893,7 +926,7 @@ const SFX = (() => {
 let states = DEFAULT_STATES;
 let activeSkin = null;   // 当前生效的外置皮肤包（%APPDATA%\桌宠\skins\active.json）
 let baseRate = 1;                     // 速度滑块给的全局倍率
-let pet, videos = {}, els = {}, alphaSampler = null, alphaOK = null;
+let pet, videos = {}, els = {}, alphaSampler = null;
 /* 常演状态：启动即 preload='auto'；其余状态只取元数据，第一次要演它时才 load()。
    同时存在的 video 元素数 = 状态数（各 1~2MB 的 900x1500 VP9-alpha），
    全部 auto 会让不常演的那几路也一直备着解码缓冲。 */
@@ -1813,11 +1846,7 @@ function uiHitAt(x, y){
   if (el.closest('#panel') || el.closest('#menu') || el.closest('#search') || el.closest('#chat') || el.closest('#settings') || el.closest('#envwiz') || el.closest('#sao')
       || el.closest('#note') || el.closest('#hud') || el.closest('#hudMini')
       || el.closest('#dockpan') || el.closest('#dockchip') || el.closest('#walksel')) return true;   // 面板/菜单/搜索/聊天/设置/自检/SAO菜单/信息卡/Agent看板/框选遮罩可交互
-  if (el.closest('#pet')){
-    const r = pet.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) return false;
-    return hitTest((x - r.left) / r.width, (y - r.top) / r.height);  // 逐像素
-  }
+  if (el.closest('#pet')) return !pointerPrefs.passThrough && petHitAt(x, y);
   return false;
 }
 function initHostBridge(){
@@ -1825,16 +1854,22 @@ function initHostBridge(){
   const host=window.petHost;
   if(!host)return;
   /* 胶囊开着 → 收起旧的浮动小窗（内容改由胶囊显示） */
+  let unsubscribePanels;
+  const setIslandPanels = off=>{
+    document.body.classList.toggle('island-on', !!off);
+    if (!off) window.DockUI?.followPet();
+  };
   if(host.onIslandPanelsOff){
-    try{ host.onIslandPanelsOff((off)=>{ document.body.classList.toggle('island-on', !!off); }); }catch(e){}
+    try{ unsubscribePanels = host.onIslandPanelsOff(setIslandPanels); }catch(e){}
   }
   /* 推送可能早于本函数执行（页面还没起来），所以再主动拉一次当前状态 */
   if(host.islandPanelsState){
-    try{ host.islandPanelsState().then((off)=>{ document.body.classList.toggle('island-on', !!off); }).catch(()=>{}); }catch(e){}
+    try{ host.islandPanelsState().then(setIslandPanels).catch(()=>{}); }catch(e){}
   }
   let lastPos=null,lastInter=null,disposed=false,pollBusy=false;
   const evaluate=()=>{
     if(disposed)return;
+    if(pointerPrefs.passThrough) updatePetFade(lastPos);
     const inter=M.dragging?true:(walkSelecting?true:(lastPos?uiHitAt(lastPos.x,lastPos.y):false));
     if(inter!==lastInter){
       try{host.setInteractive(inter);lastInter=inter;}catch(e){}
@@ -1842,19 +1877,26 @@ function initHostBridge(){
   };
   /* 鼠标移动：同一次物理移动会同时触发 mousemove 和 pointermove，原先每次都做一轮
      elementFromPoint 命中（必要时强制 layout）。按帧合并：一帧最多算一次，结论不变。 */
-  let moveRaf=0;
-  const onMove=e=>{lastPos={x:e.clientX,y:e.clientY};if(moveRaf||disposed)return;moveRaf=requestAnimationFrame(()=>{moveRaf=0;evaluate();});};
-  const onLeave=()=>{if(moveRaf){cancelAnimationFrame(moveRaf);moveRaf=0;}lastPos=null;evaluate();};
+  let moveRaf=0, moveSeq=0, lastMove=-Infinity;
+  const onMove=e=>{
+    moveSeq++;
+    lastMove=now();
+    lastPos={x:e.clientX,y:e.clientY};
+    if(moveRaf||disposed)return;
+    moveRaf=requestAnimationFrame(()=>{moveRaf=0;evaluate();});
+  };
+  const onLeave=()=>{moveSeq++;if(moveRaf){cancelAnimationFrame(moveRaf);moveRaf=0;}lastPos=null;evaluate();};
   addEventListener('mousemove',onMove,true);
   addEventListener('pointermove',onMove,true);
   addEventListener('mouseleave',onLeave);
   const poll=async()=>{
-    if(disposed||pollBusy)return;
+    // 正常收到移动事件时无需再跨进程取同一个点；静止时仍跟踪角色走到光标下的情况。
+    if(disposed||pollBusy||document.hidden||now()-lastMove<50)return;
     if(!host.cursorPosition){evaluate();return;}
     pollBusy=true;
     try{
-      const p=await host.cursorPosition();
-      if(disposed)return;
+      const seq=moveSeq, p=await host.cursorPosition();
+      if(disposed||seq!==moveSeq)return;
       lastPos=p&&p.inside!==false&&Number.isFinite(p.x)&&Number.isFinite(p.y)?{x:p.x,y:p.y}:null;
       evaluate();
     }catch(e){evaluate();}finally{pollBusy=false;}
@@ -1871,6 +1913,7 @@ function initHostBridge(){
   const mouseTimer=setInterval(poll,50),saveTimer=setInterval(persist,5000);
   const dispose=()=>{
     disposed=true;clearInterval(mouseTimer);clearInterval(saveTimer);
+    if(typeof unsubscribePanels==='function')unsubscribePanels();
     if(moveRaf){cancelAnimationFrame(moveRaf);moveRaf=0;}
     removeEventListener('mousemove',onMove,true);removeEventListener('pointermove',onMove,true);
     removeEventListener('mouseleave',onLeave);removeEventListener('beforeunload',onUnload);
@@ -1889,7 +1932,7 @@ function touch(){                 // 任何用户操作都重置空闲计时
 }
 function doReact(){               // 单击角色 → 互动一下
   const pool = [];
-  for (const id in states){ const st = states[id]; if (st.react) pool.push({ id, w: st.react }); }
+  for (const id in states){ const st = states[id]; if (st.react && usable(id)) pool.push({ id, w: st.react }); }
   const id = pickWeighted(pool);
   if (id) playOnce(id, undefined, true);
 }
@@ -3970,7 +4013,8 @@ async function init(){
     play(cur);
   }
   window.__petInitOK = true;
-  toast('拖动我 · 单击互动 · 右键菜单');
+  toast(pointerPrefs.passThrough ? '鼠标穿透中 · 右键托盘图标可关闭' :
+    (pointerPrefs.stroke ? '左右轻扫摸摸头 · 拖动搬家 · 右键菜单' : '拖动我 · 单击互动 · 右键菜单'));
 }
 
 /* ===================== 尺寸/位置 ===================== */
@@ -3998,6 +4042,7 @@ function place(x, y, animate){
   pet.style.left = snapPx(x) + 'px'; pet.style.top = snapPx(y) + 'px';
   if (animate) setTimeout(()=> pet.classList.remove('moving'), 520);
   updateShadow();
+  window.DockUI?.followPet();
   /* 灵动岛：所有让角色位移的路径（拖动 / 自动走动 / 夹回屏幕 / 换尺寸）最终都过这里。
      只登记「下一帧要上报」，同一帧里调多少次都只合成一次，不会为每个 px 发 IPC。 */
   islandPoke(false);
@@ -4045,17 +4090,23 @@ function alphaBitmap(){
     let any = false;
     for (let i = 3; i < img.data.length; i += 4){ if (img.data[i] > 24){ any = true; break; } }
     alphaCache.img = img; alphaCache.w = c.width; alphaCache.h = c.height; alphaCache.any = any;
-    alphaOK = true;
-  }catch(e){ alphaOK = false; alphaCache.img = null; alphaCache.any = false; }
+    alphaCache.head = null;
+  }catch(e){ alphaCache.img = null; alphaCache.any = false; }
   return alphaCache.img ? alphaCache : null;
 }
-function hitTest(px, py){
+function petHitAt(x, y, rect = (videos[cur] || pet).getBoundingClientRect()){
+  // getBoundingClientRect 已含脚底原点、镜像轴、缩放和偏移，仅需反转纹理方向。
+  const point = CatwhalePointer.videoPoint(x, y, rect, petMirror !== !!WALK.flip);
+  if (!point) return false;
   const b = alphaBitmap();
   if (!b || !b.any) return true;             // 采不到有效数据 → 按矩形命中，保证点得动
-  if (petMirror) px = 2 * MIRROR_AXIS - px;  // 角色被水平镜像 → 采样点也镜像回去，否则点击位置与画面错位
-  const x = Math.min(b.w - 1, Math.max(0, Math.floor(px * b.w)));
-  const y = Math.min(b.h - 1, Math.max(0, Math.floor(py * b.h)));
-  return b.img.data[(y * b.w + x) * 4 + 3] > 24;
+  const col = Math.min(b.w - 1, Math.floor(point.x * b.w));
+  const row = Math.floor(point.y * b.h);
+  return b.img.data[(row * b.w + col) * 4 + 3] > 24;
+}
+function hitTest(px, py){
+  const r = pet.getBoundingClientRect();
+  return petHitAt(r.left + px * r.width, r.top + py * r.height);
 }
 
 /* ===================== 灵动岛锚点（事件驱动） =====================
@@ -4090,6 +4141,7 @@ function islandHeadNow(){
   if (!v || v.readyState < 2) return null;
   const b = alphaBitmap();                       // 自带 400/1000ms 缓存，这里不额外缓存
   if (!b || !b.any || !b.img) return null;
+  if (b.head) return b.head;
   const BW = b.w, BH = b.h, d = b.img.data;
   const rows = new Array(BH).fill(0);
   let x0 = BW, y0 = BH, x1 = -1, y1 = -1, maxRow = 0;
@@ -4111,9 +4163,8 @@ function islandHeadNow(){
   const need = Math.max(2, Math.ceil(maxRow * 0.25));
   let hr = y0;
   for (let y = y0; y <= y1; y++){ if (rows[y] >= need){ hr = y; break; } }
-  let cxV = ((x0 + x1 + 1) / 2) / BW;
-  if (petMirror) cxV = 2 * MIRROR_AXIS - cxV;      // 镜像时按角色中轴翻回去
-  return { cx: Math.min(1, Math.max(0, cxV)), head: Math.min(1, Math.max(0, hr / BH)) };
+  b.head = { cx: (x0 + x1 + 1) / (2 * BW), head: hr / BH };
+  return b.head;
 }
 
 function islandAnchor(){
@@ -4122,7 +4173,11 @@ function islandAnchor(){
   if (!ISLAND_ANCHOR || !host || !host.islandAnchor) return null;
   islandAnchorRep = ISLAND_ANCHOR.create({
     rect: islandRectNow,
-    head: islandHeadNow,
+    head: () => {
+      const p = islandHeadNow();
+      // rect 已是镜像后的位置，局部坐标只需按视频中心翻转。
+      return p && (petMirror !== !!WALK.flip) ? { cx: 1 - p.cx, head: p.head } : p;
+    },
     key: () => cur || '',
     now: () => now(),
     send: (a) => { try { host.islandAnchor(a); } catch (e) {} },
@@ -4161,36 +4216,144 @@ function unbindAll(){
     try{ t.removeEventListener(type, fn, opts); }catch(e){}
   }
 }
+const pointerPrefs = { stroke:true, passThrough:false };
+const stroke = CatwhalePointer.createStroke();
+function updatePetFade(pos){
+  const r = pos && (videos[cur] || pet).getBoundingClientRect();
+  const near = !!r && pos.x >= r.left - 8 && pos.x < r.right + 8 &&
+    pos.y >= r.top - 8 && pos.y < r.bottom + 8;
+  pet.classList.toggle('near', near);
+  els.shadow.classList.toggle('near', near);
+}
+function bindPointerPrefs(cancelDrag){
+  const host = window.petHost;
+  const rub = document.getElementById('btnStroke'), pass = document.getElementById('btnPass');
+  const hint = document.getElementById('pointerHint');
+  pass.hidden = !host?.setPointerPref;
+  function render(prefs){
+    const wasPassing = pointerPrefs.passThrough;
+    pointerPrefs.passThrough = !pass.hidden && prefs.passThrough === true;
+    pointerPrefs.stroke = prefs.stroke !== false;
+    stroke.reset();
+    if (pointerPrefs.passThrough) cancelDrag();
+    pet.classList.toggle('pass-through', pointerPrefs.passThrough);
+    if (!pointerPrefs.passThrough) updatePetFade(null);
+    for (const [btn, enabled] of [[rub, pointerPrefs.stroke], [pass, pointerPrefs.passThrough]]){
+      btn.classList.toggle('on', enabled);
+      btn.setAttribute('aria-pressed', String(enabled));
+    }
+    rub.disabled = pointerPrefs.passThrough;
+    document.getElementById('dragHint').hidden = pointerPrefs.passThrough;
+    hint.textContent = pointerPrefs.passThrough ? '已穿透，点上方按钮或从托盘恢复' :
+      (pointerPrefs.stroke ? '在头上左右轻扫，无需按键' : '摸头互动已关闭');
+    if (hostBridge) hostBridge.evaluate();
+    if (wasPassing !== pointerPrefs.passThrough && window.__petInitOK)
+      toast(pointerPrefs.passThrough ? '鼠标穿透中 · 右键托盘图标可关闭' : '已恢复角色互动');
+  }
+  if (host?.onPointerPrefs){
+    const unsubscribe = host.onPointerPrefs(render);
+    on(window, 'beforeunload', unsubscribe);
+  } else {
+    try { render({ stroke: localStorage.getItem('petStroke') !== '0' }); } catch(e){}
+  }
+  on(pass, 'click', ()=> host.setPointerPref('passThrough', !pointerPrefs.passThrough));
+  on(rub, 'click', ()=>{
+    const value = !pointerPrefs.stroke;
+    if (host?.setPointerPref) host.setPointerPref('stroke', value);
+    else {
+      render({ stroke:value });
+      try { localStorage.setItem('petStroke', value ? '1' : '0'); } catch(e){}
+    }
+  });
+}
+function showHearts(x, y, width){
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const size = Math.min(32, Math.max(16, width * .12));
+  for (const i of [0, -1, 1]){
+    const heart = document.createElement('span');
+    heart.className = 'pet-heart';
+    heart.setAttribute('aria-hidden', 'true');
+    heart.textContent = '♥';
+    heart.style.left = (x + i * size * .45) + 'px';
+    heart.style.top = Math.max(size * 2, y) + 'px';
+    heart.style.fontSize = (i ? size * .7 : size) + 'px';
+    heart.style.setProperty('--drift', (i * size * .55) + 'px');
+    heart.style.animationDelay = (i === 0 ? 0 : i < 0 ? 120 : 220) + 'ms';
+    document.body.appendChild(heart);
+    setTimeout(()=>heart.remove(), 1250);
+  }
+}
+function tryStroke(e){
+  if (!pointerPrefs.stroke || pointerPrefs.passThrough || e.buttons || e.pointerType !== 'mouse' ||
+      document.hidden || M.gameMode || walkSelecting || WALK.target || AL.run || M.react || M.emote ||
+      M.menuOpen || M.chatOpen || M.chatBusy || M.settingsOpen || M.searchOpen || M.envOpen ||
+      M.mediaKind || M.taskCount || ['working','speaking','waiting_user'].includes(M.dockState) ||
+      !['idle','lounge'].includes(states[cur]?.role))
+    return stroke.reset();
+  const r = videos[cur].getBoundingClientRect();
+  const x = e.clientX, y = e.clientY;
+  if (!petHitAt(x, y, r)) return stroke.reset();
+  // 复用灵动岛的头顶测量。file:// 演示拿不到像素时按内置站姿估计。
+  const head = alphaCache.any ? (islandHeadNow()?.head ?? .20) : .20;
+  const dy = (y - r.top) / r.height - head;
+  if (dy < -.04 || dy > .22) return stroke.reset();
+  if (!stroke.move(x, r.width, now(), cur)) return;
+  const pool = ['emo_happy', 'emo_shy', 'tail_closed'].filter(usable);
+  if (pool.length) playOnce(pool[Math.floor(Math.random() * pool.length)], undefined, false);
+  showHearts(x, y - 12, r.width);
+  touch();
+}
 function bindEvents(){
-  let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0, moved = 0;
+  let pointerId = null, sx = 0, sy = 0, ox = 0, oy = 0, moved = 0;
+  function releaseDrag(){
+    const id = pointerId;
+    pointerId = null;
+    M.dragging = false;
+    pet.classList.remove('dragging');
+    try { if (pet.hasPointerCapture(id)) pet.releasePointerCapture(id); } catch(e){}
+    if (hostBridge) hostBridge.evaluate();
+  }
+  function cancelDrag(){
+    stroke.reset();
+    if (pointerId === null) return;
+    releaseDrag();
+    clampToScreen(false);
+    replaceOpenPanels();
+    if (!document.hidden) touch();
+  }
+  bindPointerPrefs(cancelDrag);
+  on(pet, 'pointerleave', stroke.reset);
+  on(pet, 'pointercancel', e=>{ if(e.pointerId === pointerId) cancelDrag(); });
+  on(pet, 'lostpointercapture', e=>{ if(e.pointerId === pointerId) cancelDrag(); });
+  on(window, 'blur', cancelDrag);
+  on(document, 'visibilitychange', ()=>{ if(document.hidden) cancelDrag(); });
 
   on(pet, 'pointerdown', (e)=>{
-    if (e.button !== 0) return;
-    const r = pet.getBoundingClientRect();
-    const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
-    if (alphaOK !== false && !hitTest(px, py)) return;      // 点在透明处不响应
+    stroke.reset();
+    if (pointerId !== null || pointerPrefs.passThrough || e.button !== 0 || !petHitAt(e.clientX, e.clientY)) return;
     if (WALK.target) walkStop('drag');                       // 手动拖动优先：先停住再抓
     closeMenu();
-    dragging = true; moved = 0;
+    pointerId = e.pointerId; moved = 0;
     sx = e.clientX; sy = e.clientY;
     ox = parseFloat(pet.style.left); oy = parseFloat(pet.style.top);
     M.dragging = true;                                      // → 抓着状态
     pet.classList.add('dragging');
     try{ pet.setPointerCapture(e.pointerId); }catch(err){}
+    if (hostBridge) hostBridge.evaluate();
     applyState();
   });
 
   on(pet, 'pointermove', (e)=>{
-    if (!dragging) return;
+    if (pointerId === null) return tryStroke(e);
+    if (pointerId !== e.pointerId) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
     moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
-    place(ox + dx, oy + dy, false);
+    if (moved >= 5) place(ox + dx, oy + dy, false);
   });
 
   on(pet, 'pointerup', (e)=>{
-    if (!dragging) return;
-    dragging = false; M.dragging = false;
-    pet.classList.remove('dragging');
+    if (pointerId !== e.pointerId) return;
+    releaseDrag();
     if (moved < 5){                       // 没移动 = 单击 → 互动
       doReact();
     } else {                              // 拖到位松手 → 落下动作 → 接待机
@@ -4205,7 +4368,7 @@ function bindEvents(){
 
   on(pet, 'contextmenu', (e)=>{
     e.preventDefault();
-    toggleMenu();
+    if (!pointerPrefs.passThrough && petHitAt(e.clientX, e.clientY)) toggleMenu();
   });
 
   // 点空白：只关掉面板，**不再"走过去"**
@@ -4442,6 +4605,7 @@ function bindEvents(){
     const on = !!(v && v.on);
     M.gameMode = on;
     if (on){
+      cancelDrag();
       try{ if (MEDIA.m) { MEDIA.m.setPaused(true); M.mediaKind = ''; } }catch(e){}   // 媒体演出：游戏期间不演
       try{ closeMenu(); }catch(e){}
       try{ if (S.open) closeSearch(); if (C.open) closeChat(); if (SET.open) closeSettings(); if (ENV.open) closeEnv(); }catch(e){}
@@ -4561,6 +4725,7 @@ function bindEvents(){
 
   on(window, 'keydown', (e)=>{
     if(e.defaultPrevented || e.target.closest?.('input,textarea,select,[contenteditable=true]')) return;
+    if(e.code === 'Space' && e.target.closest?.('button,summary')) return;
     if (WALK.sel.active){ walkSelCancel('esc'); return; }   // 框选遮罩优先（与下面那条 Esc 链同一个语义）
     if (Date.now() < WALK.selGuardUntil) return;            // 同一次 Esc 已被框选吃掉，别再关面板
     if (e.key === 'Escape'){                 // 面板打开时 Esc 必须先关面板（原来被下面的 return 吃掉，只能重开再关）

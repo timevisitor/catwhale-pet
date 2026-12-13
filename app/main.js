@@ -157,6 +157,23 @@ function saveState(o) {
   try { fs.writeFileSync(STATE_FILE, JSON.stringify(o)); } catch (e) {}
 }
 
+// 页面使用随机本地端口。由主进程统一保管偏好，托盘和控制面板始终读取同一份。
+function pointerPrefs() {
+  const state = loadState();
+  return { stroke: state.stroke !== false, passThrough: state.passThrough === true };
+}
+function setPointerPref(key, value) {
+  if (!['stroke', 'passThrough'].includes(key) || typeof value !== 'boolean') return;
+  saveState({ ...loadState(), [key]: value });
+  send('pet:pointer-prefs', pointerPrefs());
+  if (tray && !tray.isDestroyed()) tray.setContextMenu(buildTrayMenu());
+}
+ipcMain.on('pet:pointer-prefs', (event, key, value) => {
+  if (!win || event.sender !== win.webContents) return;
+  if (key === undefined) send('pet:pointer-prefs', pointerPrefs());
+  else setPointerPref(key, value);
+});
+
 /* ---------- 多显示器：列出屏幕 / 把桌宠窗口挪到指定屏 ---------- */
 function sortedDisplays() {
   const primaryId = screen.getPrimaryDisplay().id;
@@ -1773,6 +1790,8 @@ function buildTrayMenu() {
       }
     },
     { type: 'separator' },
+    { label: '角色鼠标穿透（靠近时淡出）', type: 'checkbox', checked: pointerPrefs().passThrough,
+      click: (item) => setPointerPref('passThrough', item.checked) },
     { label: '显示/隐藏控制面板', click: () => sendToPage('petAPI.togglePanel()') },
     { label: '回待机', click: () => sendToPage('petAPI.setState("idle")') },
     { label: '回到底部右侧', click: () => sendToPage('petAPI.setPos(innerWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pet-w")) - 60, innerHeight - petAPI.getSize() * 0.9667 - 6)') },
