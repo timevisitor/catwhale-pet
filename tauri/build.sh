@@ -37,7 +37,14 @@ if [ ! -f "src-tauri/assets/es.exe" ]; then
   echo "提示：src-tauri/assets/es.exe 缺失（Everything 命令行组件，可从 voidtools.com 下载），搜索功能将不可用"
 fi
 
-# 只把六个 HTML 交给 Tauri 内嵌；26 个回落 WebM 必须外置，
+# 贴边爬行必须随包交付。没有源码时失败而不是生成缺组件的包。
+EDGE_SRC="$HERE/../edge"
+if [ ! -f "$EDGE_SRC/build.py" ]; then
+  echo "缺少贴边组件源码：$EDGE_SRC/build.py"
+  exit 1
+fi
+
+# 只把七个 HTML 交给 Tauri 内嵌；28 个回落 WebM 必须外置，
 # 否则 PE .rdata 增加约 65 MiB。构建路径必须是纯 ASCII，mingw 的 ld 处理中文路径会失败。
 EMBED="$HERE/frontend-embed"
 mkdir -p "$EMBED" || exit 1
@@ -56,6 +63,28 @@ if [ "$rc" -eq 0 ]; then
   if ! cp -a "$HERE/frontend/assets/." "$TARGET_DIR/release/frontend/assets/"; then
     echo "复制外置回落视频失败"
     rc=1
+  fi
+  # 贴边爬行助手：python ../edge/build.py <目标edge目录> → CatWhaleEdge.exe + head.png + bow.png
+  if [ -f "$EDGE_SRC/build.py" ]; then
+    echo "=== $(date +%H:%M:%S) 编译贴边助手 → $TARGET_DIR/release/edge ==="
+    # python 是原生 Windows 程序：MSYS 风格 /h/... 会被它当成 H:\h\...，必须先转成原生路径
+    EDGE_PY="$EDGE_SRC/build.py"
+    EDGE_OUT="$TARGET_DIR/release/edge"
+    if command -v cygpath >/dev/null 2>&1; then
+      EDGE_PY="$(cygpath -w "$EDGE_PY")"
+      EDGE_OUT="$(cygpath -w "$EDGE_OUT")"
+    fi
+    if ! python "$EDGE_PY" "$EDGE_OUT"; then
+      echo "贴边助手编译失败"
+      rc=1
+    else
+      for f in CatWhaleEdge.exe head.png bow.png; do
+        if [ ! -f "$TARGET_DIR/release/edge/$f" ]; then
+          echo "贴边助手产物缺失：edge/$f"
+          rc=1
+        fi
+      done
+    fi
   fi
 fi
 echo "=== $(date +%H:%M:%S) 退出码 $rc ==="

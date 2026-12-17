@@ -308,13 +308,14 @@ dependencies = [
 
 [[package]]
 name = "catwhale-poc"
-version = "0.7.1"
+version = "0.8.5"
 dependencies = [
  "base64 0.22.1",
  "crc32fast",
  "csv",
  "encoding_rs",
  "flate2",
+ "regex",
  "reqwest 0.12.28",
  "semver",
  "serde",

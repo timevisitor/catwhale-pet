@@ -559,6 +559,15 @@ fn ensure_island(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
 }
 
 fn show_island(app: &AppHandle) {
+    // The data aggregator wakes periodically, even when the follower has no
+    // position change to process. Never let it revive a hidden pet's island.
+    if crate::gamemode::gamemode_active() || !app.get_webview_window("main")
+        .map(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+        .unwrap_or(false)
+    {
+        hide_island(app);
+        return;
+    }
     if let Some(w) = app.get_webview_window(LABEL) {
         if !w.is_visible().unwrap_or(false) {
             let _ = w.show();
@@ -574,6 +583,11 @@ fn hide_island(app: &AppHandle) {
             *LAST_APPLIED.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
     }
+}
+
+/// 贴边模式接管桌面角色时立刻收起灵动岛（不等下一拍 pet_moved）。
+pub fn hide_for_edge(app: &AppHandle) {
+    hide_island(app);
 }
 
 /* ------------------------------------------------------------------ *

@@ -1031,9 +1031,7 @@ T.event.listen('media:state', function (e) {
 }).then(function () { window.__listenMedia = 'ok'; })
   .catch(function (err) { window.__listenMedia = 'fail: ' + err; });
 
-T.event.listen('pet:gamemode', function (e) {
-  const parsed = switchValue(e.payload, 'gameMode');
-  const on = parsed === null ? !!e.payload : parsed;
+function suspendPet(on) {
   if (on === M.gameMode) return;
   M.gameMode = on;
   clearMedia();
@@ -1054,7 +1052,19 @@ T.event.listen('pet:gamemode', function (e) {
     cur = null;
     play(idleState(), { force: true });
   }
-}).then(function () { window.__listenGameMode = 'ok'; })
+}
+let pauseEventSerial = 0;
+T.event.listen('pet:gamemode', function (e) {
+  ++pauseEventSerial;
+  const parsed = switchValue(e.payload, 'gameMode');
+  suspendPet(parsed === null ? !!e.payload : parsed);
+}).then(async function () {
+  window.__listenGameMode = 'ok';
+  // CLI startup can finish the helper handshake before the webview subscribes.
+  const serial = pauseEventSerial;
+  const [edge, game] = await Promise.all([invoke('edge_status'), invoke('gamemode_get')]);
+  if (serial === pauseEventSerial && (edge.phase === 'active' || game.active)) suspendPet(true);
+})
   .catch(function (err) { window.__listenGameMode = 'fail: ' + err; });
 
 const EMOTION_RULES = [

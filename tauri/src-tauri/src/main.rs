@@ -3,6 +3,7 @@
 mod boot_guard;
 mod chat;
 mod dock;
+mod edge;
 mod envcheck;
 mod everything;
 mod feature_config;
@@ -1649,6 +1650,12 @@ fn sao_action(app: AppHandle, action: String, arg: Option<serde_json::Value>) ->
 
 /// 游戏模式只改变主程序资源，不重复向前端发 pet:gamemode（gamemode.rs 已发）。
 fn apply_game_mode(app: &AppHandle, on: bool) {
+    if on {
+        // 游戏模式清场：贴边子进程先终止，且不把主窗恢复出来（保持游戏模式隐藏）
+        if let Some(ctrl) = app.try_state::<edge::RealController>() {
+            ctrl.on_game_mode(true);
+        }
+    }
     walk::set_game_mode(app, on);
     if on {
         close_sao_now(app);
@@ -1688,6 +1695,15 @@ fn watch_game_mode(app: &AppHandle) {
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
+}
+
+/// 贴边模式诊断：{ phase: idle|starting|active, kind: head|bow|null, message }
+#[tauri::command]
+fn edge_status(app: AppHandle) -> serde_json::Value {
+    match app.try_state::<edge::RealController>() {
+        Some(ctrl) => ctrl.status().to_json(),
+        None => serde_json::json!({ "phase": "idle", "kind": null, "message": "edge 未初始化" }),
+    }
 }
 
 /// 调试用：命中判定全链路状态（网格尺寸/包围盒/命中态/光标位置）
@@ -1857,6 +1873,8 @@ fn main() {
     if already_running() {
         return;
     }
+    // 贴边爬行 CLI 入口：`--edge-head`（纯探头）/ `--edge-crawl`（领结）
+    let edge_cli = edge::parse_cli(std::env::args());
     let boot_guard = boot_guard::boot_guard_init_early();
     if boot_guard.delay_ms > 0 {
         std::thread::sleep(Duration::from_millis(boot_guard.delay_ms));
@@ -1899,7 +1917,7 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(boot_guard)
-        .setup(|app| {
+        .setup(move |app| {
             let boot = app.state::<boot_guard::BootGuard>();
             boot.phase("window-created");
             let win = app.get_webview_window("main").expect("main window");
@@ -1998,6 +2016,10 @@ fn main() {
             let skin_next = MenuItem::with_id(app, "skinNext", "换下一个皮肤", true, None::<&str>)?;
             let skin_dir = MenuItem::with_id(app, "skinFolder", "打开皮肤文件夹", true, None::<&str>)?;
             let auto_c = MenuItem::with_id(app, "autostart", "开机自启（点一下切换）", true, None::<&str>)?;
+            // 贴边爬行：纯探头 / 领结两个入口 + 返回普通（仅贴边相关时可用）
+            let edge_head = MenuItem::with_id(app, "edgeHead", edge::TRAY_HEAD, true, None::<&str>)?;
+            let edge_bow = MenuItem::with_id(app, "edgeCrawl", edge::TRAY_BOW, true, None::<&str>)?;
+            let edge_stop = MenuItem::with_id(app, "edgeStop", edge::TRAY_STOP, false, None::<&str>)?;
             let q = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
             let menu = Menu::with_items(
                 app,
@@ -2014,6 +2036,10 @@ fn main() {
                     &skin_dir,
                     &auto_c,
                     &PredefinedMenuItem::separator(app)?,
+                    &edge_head,
+                    &edge_bow,
+                    &edge_stop,
+                    &PredefinedMenuItem::separator(app)?,
                     &q,
                 ],
             )?;
@@ -2029,6 +2055,10 @@ fn main() {
                     match e.id().as_ref() {
                     "quit" => app.exit(0),
                     "toggle" => {
+                        if gamemode::gamemode_active() { return; }
+                        if let Some(ctrl) = app.try_state::<edge::RealController>() {
+                            if ctrl.stop(true) { return; }
+                        }
                         if let Some(w) = app.get_webview_window("main") {
                             if w.is_visible().unwrap_or(true) {
                                 let _ = w.hide();
@@ -2077,6 +2107,22 @@ fn main() {
                     "size120" => resize_cmd(app, 120),
                     "size340" => resize_cmd(app, 340),
                     "size620" => resize_cmd(app, 620),
+                    "edgeHead" | "edgeCrawl" | "edgeStop" => {
+                        let id = e.id().as_ref();
+                        if let Some(ctrl) = app.try_state::<edge::RealController>() {
+                            if let Some(kind) = edge::kind_for_menu_id(id) {
+                                match ctrl.request(kind) {
+                                    Ok(out) => wlog(&lp, &format!("[edge] {id} -> {out:?}")),
+                                    Err(err) => wlog(&lp, &format!("[edge] {id} ERR {err}")),
+                                }
+                            } else {
+                                let stopped = ctrl.stop(true);
+                                wlog(&lp, &format!("[edge] stop -> {stopped}"));
+                            }
+                        } else {
+                            wlog(&lp, "[edge] controller missing");
+                        }
+                    }
                     _ => {}
                     }
                 })
@@ -2088,6 +2134,25 @@ fn main() {
                     app.manage(t);
                 }
                 Err(e) => logf!("tray: BUILD ERROR {e}"),
+            }
+
+            // ---- 贴边爬行：托盘项句柄 + 状态机（真实宿主：主窗/灵动岛/托盘/子进程）
+            app.manage(edge::EdgeTray {
+                head: edge_head,
+                bow: edge_bow,
+                stop: edge_stop,
+            });
+            app.manage(edge::EdgeController::new(edge::RealHost::new(
+                app.handle().clone(),
+            )));
+            if let Some(kind) = edge_cli {
+                match app.try_state::<edge::RealController>() {
+                    Some(ctrl) => match ctrl.request(kind) {
+                        Ok(out) => logf!("[edge] CLI {} -> {out:?}", kind.style_arg()),
+                        Err(err) => logf!("[edge] CLI {} 启动失败：{err}", kind.style_arg()),
+                    },
+                    None => logf!("[edge] controller missing at CLI start"),
+                }
             }
 
             // ---- 穿透轮询：50ms 判一次，命中角色才收鼠标
@@ -2302,6 +2367,7 @@ fn main() {
             feature_config::director_get,
             gamemode::gamemode_get,
             gamemode::gamemode_set_manual,
+            edge_status,
             dock::dock_get,
             dock::dock_select,
             dock::dock_cycle,
@@ -2314,6 +2380,9 @@ fn main() {
         .expect("tauri build failed")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }) {
+                if let Some(ctrl) = app.try_state::<edge::RealController>() {
+                    ctrl.shutdown();
+                }
                 media::media_stop();
                 sysinfo::sysinfo_stop_all();
                 if let Some(boot) = app.try_state::<boot_guard::BootGuard>() {
