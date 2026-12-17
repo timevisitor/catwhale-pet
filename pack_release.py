@@ -88,6 +88,12 @@ def write_readme(path):
 【怎么启动】
   双击 桌宠.exe。托盘（右下角小图标）会出现图标，角色出现在屏幕右下角。
 
+【贴边爬行】
+  右击系统托盘里的猫鲸 → 贴边爬行 → 纯探头 / 领结。
+  两种样式都从窗口后面探出，绕角时能看到完整轮廓。领结版还带蝴蝶结。
+  单击掉头，按住拖动可换位置。右击角色可选范围、速度、大小，或返回普通桌宠。
+  可选启动参数：--edge-head（纯探头），--edge-crawl（领结）。
+
 【鼠标怎么用】
   拖动角色        = 抓着状态，松开 = 落下接待机
   单击角色        = 随机互动
@@ -170,7 +176,7 @@ def _kill_in_dir(d):
     """结束可执行文件位于 d 之下的进程树（按完整路径确认，不按进程名）。"""
     import subprocess
     ps = ("Get-CimInstance Win32_Process | ? { $_.ExecutablePath -and $_.ExecutablePath.StartsWith('@DIR@', 'OrdinalIgnoreCase') } "
-          "| % { $_.ProcessId }").replace("@DIR@", os.path.abspath(d).replace("'", "''"))
+          "| % { $_.ProcessId }").replace("@DIR@", (os.path.abspath(d) + os.sep).replace("'", "''"))
     r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True)
     for pid in r.stdout.decode("utf-8", "replace").split():
         if pid.isdigit():
@@ -200,6 +206,7 @@ def copy_app_tree(app_dir, APP):
                 # 本地媒体演出：探测脚本 + 判定模块（缺任一 → 功能静默失效，所以放进硬性断言）
                 "media-detect.js", "media-show.js", "renderer/media-show-page.js",
                 "media-probe/media_probe.ps1", "media-probe/WasapiProbe.cs"]
+    required += ["edge-mode.js", "edge/CatWhaleEdge.exe", "edge/head.png", "edge/bow.png"]
     missing = [f for f in required if not os.path.exists(os.path.join(app_dir, f))]
     if missing:
         sys.exit("打包失败：应用缺少必需文件 " + ", ".join(missing))
@@ -217,13 +224,18 @@ def main():
         print("[OK] 扫描通过：%s 未发现个人信息/密钥" % target)
         return
 
+    # Rebuild the native companion on each packaging run. Never pick up a stale trial exe.
+    import subprocess
+    subprocess.run([sys.executable, "-B", os.path.join(ROOT, "edge", "build.py"),
+                    os.path.join(APP, "edge")], check=True)
     if not os.path.isfile(os.path.join(ELECTRON_DIST, "electron.exe")):
         sys.exit("找不到 Electron 运行时：%s" % ELECTRON_DIST)
     if not os.path.isdir(os.path.join(APP, "renderer")):
         sys.exit("app/renderer 不存在：先跑 node tools/sync-renderer.js")
 
     # 只结束「本输出目录里的」桌宠进程：按名 /IM electron.exe 会误杀 Hermes 桌面端等其它 Electron 应用
-    _kill_in_dir(OUT)
+    if os.path.isdir(OUT):
+        _kill_in_dir(OUT)
 
     print("== 1/5 复制运行时 ==")
     shutil.rmtree(OUT, ignore_errors=True)

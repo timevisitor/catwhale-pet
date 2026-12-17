@@ -1,13 +1,14 @@
 {
  "name": "pet-girl",
  "productName": "桌宠",
- "version": "0.8.4",
+ "version": "0.8.5",
  "description": "DeepSeek-猫鲸（透明桌面宠物：SAO 风格菜单 + DeepSeek 聊天 + Everything 搜索）",
  "main": "main.js",
  "scripts": {
   "sync": "node tools/sync-renderer.js",
-  "start": "node tools/sync-renderer.js && electron .",
-  "dist": "node tools/sync-renderer.js && electron-builder --win portable --x64"
+  "start": "npm run edge && node tools/sync-renderer.js && electron .",
+  "dist": "npm run edge && node tools/sync-renderer.js && electron-builder --win portable --x64",
+  "edge": "python -B ../edge/build.py edge"
  },
  "author": "",
  "license": "MIT",
@@ -19,25 +20,14 @@
   "appId": "com.hermes.petgirl",
   "productName": "桌宠",
   "asarUnpack": [
-   "harness-sdk/**"
+   "harness-sdk/**",
+   "edge/**"
   ],
   "files": [
-   "main.js",
-   "preload.js",
-   "media-response.js",
-   "media-detect.js",
-   "media-show.js",
+   "*.js",
+   "edge/**",
+   "infohub/**",
    "media-probe/**",
-   "animation-loop-config.js",
-   "walk-config.js",
-   "llm-client.js",
-   "character-card.js",
-   "persona-store.js",
-   "agent-dock.js",
-   "harness-client.js",
-   "updater.js",
-   "boot-guard.js",
-   "sysinfo.js",
    "tools/**",
    "harness-sdk/**",
    "renderer/**",

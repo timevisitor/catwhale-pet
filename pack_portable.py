@@ -53,12 +53,17 @@ def copy_app_tree(app_dir, APP):
                 # 要么不出现，要么退回静态/手势静默失效，都不报错）
                 "island.js", "island-preload.js", "renderer/island.html", "renderer/island-motion.js",
                 "renderer/island-gesture.js"]
+    required += ["edge-mode.js", "edge/CatWhaleEdge.exe", "edge/head.png", "edge/bow.png"]
     missing = [f for f in required if not os.path.exists(os.path.join(app_dir, f))]
     if missing:
         sys.exit("打包失败：应用缺少必需文件 " + ", ".join(missing))
 
 
 def main():
+    # Rebuild the native companion on each packaging run. Never pick up a stale trial exe.
+    import subprocess
+    subprocess.run([sys.executable, "-B", os.path.join(ROOT, "edge", "build.py"),
+                    os.path.join(APP, "edge")], check=True)
     if not os.path.isfile(os.path.join(ELECTRON_DIST, "electron.exe")):
         sys.exit("找不到 Electron 运行时：%s\n先跑 node tools/sync-renderer.js 与 electron 安装。" % ELECTRON_DIST)
     if not os.path.isdir(os.path.join(APP, "renderer")):
@@ -81,6 +86,12 @@ def main():
         fp.write("""DeepSeek-猫鲸 · 便携版
 ====================
 双击 桌宠.exe 启动。启动后托盘(右下角小图标)出现桌宠图标。
+
+【贴边爬行】
+  右击系统托盘里的猫鲸 → 贴边爬行 → 纯探头 / 领结。
+  两种样式都从窗口后面探出，绕角时能看到完整轮廓。领结版还带蝴蝶结。
+  单击掉头，按住拖动可换位置。右击角色可选范围、速度、大小，或返回普通桌宠。
+  可选启动参数：--edge-head（纯探头），--edge-crawl（领结）。
 
 操作：
   拖动角色        = 抓着状态，松开 = 落下接待机

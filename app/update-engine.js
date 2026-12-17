@@ -216,6 +216,17 @@ class UpdateEngine {
     this.isDev = opts.isDev !== undefined ? opts.isDev : !!process.defaultApp;
     this.relaunchArgs = Array.isArray(opts.relaunchArgs) ? opts.relaunchArgs : process.argv.slice(1);
     this.root = opts.root || updateRoot(this.env);
+    // A portable installation on a different local drive cannot swap with a
+    // staging tree on the system drive. Keep staging beside (never in) the
+    // install tree. Explicit test roots, UNC paths and dev runs stay untouched.
+    if (!opts.root && !this.isDev && this.platform === 'win32') {
+      const win = path.win32;
+      const drive = win.parse(this.installDir).root.toUpperCase();
+      const local = win.parse(this.root).root.toUpperCase();
+      if (/^[A-Z]:\\$/.test(drive) && /^[A-Z]:\\$/.test(local) && drive !== local && win.basename(this.installDir)) {
+        this.root = win.join(win.dirname(this.installDir), '.' + win.basename(this.installDir) + '-catwhale-update');
+      }
+    }
     this.onState = opts.onState || (() => {});
     this.quit = opts.quit || (() => {});
     this.log = opts.log || ((s) => { try { console.log(s); } catch (e) {} });

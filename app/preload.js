@@ -228,6 +228,18 @@ contextBridge.exposeInMainWorld('petHost', {
     }
   },
 
+  /* ---- 贴边爬行（原生外置助手）：head=纯探头 / bow=领结 ---- */
+  edge: {
+    start: (style) => ipcRenderer.invoke('edge:start', style),
+    stop: () => ipcRenderer.invoke('edge:stop'),
+    status: () => ipcRenderer.invoke('edge:get'),
+    onState: (cb) => {
+      const h = (_e, v) => { try { cb(v); } catch (e) {} };
+      ipcRenderer.on('edge:state', h);
+      return () => ipcRenderer.removeListener('edge:state', h);
+    }
+  },
+
   /* ---- 面板打开状态 → 主进程据此临时注册全局 Esc ---- */
   setPanelOpen: (on) => ipcRenderer.send('pet:panel', !!on),
   gameMode: () => ipcRenderer.invoke('gamemode:get'),

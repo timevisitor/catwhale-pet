@@ -6,6 +6,7 @@
 | | |
 |---|---|
 | **便携包** | [下载最新 Windows x64 版](https://github.com/timevisitor/catwhale-pet/releases/latest) · 下载 `catwhale-pet-v版本号-win-x64.zip`，完整解压后启动 `桌宠.exe`。旧版 Tauri 预览包见 [v0.7.1](https://github.com/timevisitor/catwhale-pet/releases/tag/v0.7.1) |
+| **贴边爬行** | 右击托盘 → 贴边爬行 → 纯探头 / 领结。左键点一下掉头，拖动可提起，右键调范围、速度和大小或返回普通桌宠。也可用参数 `--edge-head`、`--edge-crawl` 直接进入。 |
 | **皮肤编辑器** | `skin-editor/启动编辑器.bat`（独立窗口程序，不装也能不用）：导入自己的动作视频、改触发逻辑与权重、自由调大小与宽高比例，保存后桌宠 2~3 秒自动换装 |
 | **网页版演示** | 双击 `web/启动桌宠.bat`，或直接打开 `web/index.html`（网页版与桌面版共用同一套素材与状态机） |
 | **许可证** | MIT |

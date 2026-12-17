@@ -11,6 +11,7 @@ __pycache__/
 # ============ 生成物 ============
 # app/renderer 是 web/ 的拷贝，由 `npm run sync` 或打包脚本重新生成
 app/renderer/
+app/edge/
 
 # 打包输出（桌宠_发布版 / 桌宠_便携版 / 各次构建）
 dist/

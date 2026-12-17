@@ -236,6 +236,9 @@
   #panel details{margin-top:10px;border-top:1px solid rgba(103,112,106,.25);}
   #panel summary{cursor:pointer;font-size:12px;padding-top:9px;color:var(--ui-dim);}
   #btnTask{grid-column:1/-1;}
+  #btnEdgeStop{grid-column:1/-1;}
+  #btnEdgeStop[hidden]{display:none;}
+  #btnEdgeHead:disabled,#btnEdgeBow:disabled,#btnEdgeStop:disabled{opacity:.5;cursor:default;}
   #btnStroke:has(+ #btnPass[hidden]){grid-column:1/-1;}
   button{
     font:inherit;color:var(--ui-fg);background:rgba(255,255,255,.07);
@@ -769,6 +772,13 @@ body.island-on #dockchip{display:none !important}
   <div class="btns">
     <button id="btnMenu">打开菜单</button>
     <button id="btnSettings">⚙ 设置</button>
+  </div>
+  <div class="btns">
+    <button id="btnEdgeHead" type="button" data-edge-style="head" title="贴边爬行 · 纯探头（点击启动；已生效时再点可返回）">🐱 贴边 · 纯探头</button>
+    <button id="btnEdgeBow" type="button" data-edge-style="bow" title="贴边爬行 · 领结（点击启动；已生效时再点可返回）">🎀 贴边 · 领结</button>
+  </div>
+  <div class="btns">
+    <button id="btnEdgeStop" type="button" hidden>↩ 返回普通桌宠</button>
   </div>
   <div class="btns">
     <button id="btnAuto" class="on">自动行为</button>
@@ -4202,6 +4212,61 @@ function islandAnchorCommit(){
   try { host.islandAnchorCommit({ cx: p.cx, head: p.head }); } catch (e) {}
 }
 
+/* ===================== 贴边爬行（控制面板入口） =====================
+   主进程负责拉起原生外置助手（head=纯探头 / bow=领结），这里只做入口与状态回显：
+   - 已生效时点同一样式按钮 = 返回普通桌宠；#btnEdgeStop 也随时可点
+   - 游戏模式中禁用；浏览器 Demo（没有 petHost.edge）隐藏入口 */
+const EDGE_UI = { state: 'idle', style: '' };
+function edgeRender(){
+  const hb = document.getElementById('btnEdgeHead'), bb = document.getElementById('btnEdgeBow'), sb = document.getElementById('btnEdgeStop');
+  if (!hb || !bb) return;
+  const host = window.petHost;
+  const avail = !!(host && host.edge && host.edge.start);
+  const gm = !!(M && M.gameMode);
+  const busy = EDGE_UI.state !== 'idle';
+  hb.hidden = !avail; bb.hidden = !avail;
+  if (sb) sb.hidden = !avail || !busy;
+  const onHead = busy && EDGE_UI.style === 'head';
+  const onBow = busy && EDGE_UI.style === 'bow';
+  hb.classList.toggle('on', onHead); bb.classList.toggle('on', onBow);
+  hb.setAttribute('aria-pressed', String(onHead)); bb.setAttribute('aria-pressed', String(onBow));
+  hb.disabled = !avail || gm; bb.disabled = !avail || gm;
+  if (sb){ sb.disabled = !avail || gm || !busy;
+    sb.textContent = EDGE_UI.state === 'starting' ? '… 正在启动贴边' : '↩ 返回普通桌宠'; }
+}
+function edgeApply(st){
+  if (!st || typeof st !== 'object') return;
+  EDGE_UI.state = st.state || 'idle';
+  EDGE_UI.style = st.style || '';
+  edgeRender();
+}
+async function edgeClick(style){
+  const api = window.petHost && window.petHost.edge;
+  if (!(api && api.start)){ toast('贴边爬行要在桌面版里用'); return; }
+  if (M.gameMode){ toast('游戏模式中不能启动贴边爬行，先退出游戏模式'); edgeRender(); return; }
+  try{
+    if (EDGE_UI.state !== 'idle' && EDGE_UI.style === style){ await api.stop(); return; }
+    const r = await api.start(style);
+    if (r && r.ok === false){
+      const err = r.error || '';
+      toast(err === 'gamemode' ? '游戏模式中不能启动贴边爬行' :
+            err === 'missing-assets' ? '贴边助手文件不完整（edge/CatWhaleEdge.exe、head.png、bow.png）' :
+            err === 'already-starting' ? '贴边模式正在启动…' :
+            err === 'already-running' ? '贴边模式已在运行' : '贴边模式没起来：' + (err || '未知错误'));
+    }
+  }catch(e){ toast('贴边模式调用失败：' + ((e && e.message) || e)); }
+}
+function bindEdgeUi(){
+  const hb = document.getElementById('btnEdgeHead'), bb = document.getElementById('btnEdgeBow'), sb = document.getElementById('btnEdgeStop');
+  if (hb) on(hb, 'click', ()=> edgeClick('head'));
+  if (bb) on(bb, 'click', ()=> edgeClick('bow'));
+  if (sb) on(sb, 'click', async ()=>{ try{ await (window.petHost && window.petHost.edge && window.petHost.edge.stop()); }catch(e){} });
+  const api = window.petHost && window.petHost.edge;
+  if (api && api.onState) on(window, 'beforeunload', api.onState(edgeApply));
+  if (api && api.status) Promise.resolve(api.status()).then(edgeApply).catch(()=>{});
+  edgeRender();
+}
+
 /* ===================== 事件 ===================== */
 /* 监听器登记表：本文件的事件监听都经 on() 登记，页面卸载时统一显式移除。
    （原来完全依赖浏览器回收；桌面版重建宿主/刷新时不希望旧回调还挂在 document 上） */
@@ -4471,6 +4536,7 @@ function bindEvents(){
     if (window.petHost && window.petHost.gameMode) window.petHost.gameMode().then((g)=>{
       if (!(g && g.active)) return;
       M.gameMode = true;
+      try{ edgeRender(); }catch(e){}
       try{ if (MEDIA.m) { MEDIA.m.setPaused(true); M.mediaKind = ''; } }catch(e){}
       for (const id in videos){ try{ videos[id].pause(); }catch(e){} }
       try{ if (hostBridge && hostBridge.dispose) hostBridge.dispose(); hostBridge = null; }catch(e){}
@@ -4604,6 +4670,7 @@ function bindEvents(){
   if (window.petHost && window.petHost.onGameMode) window.petHost.onGameMode((v)=>{
     const on = !!(v && v.on);
     M.gameMode = on;
+    try{ edgeRender(); }catch(e){}
     if (on){
       cancelDrag();
       try{ if (MEDIA.m) { MEDIA.m.setPaused(true); M.mediaKind = ''; } }catch(e){}   // 媒体演出：游戏期间不演
@@ -4625,6 +4692,7 @@ function bindEvents(){
 
   on(document.getElementById('btnMenu'), 'click', ()=> toggleMenu());
   on(document.getElementById('btnSettings'), 'click', ()=> openSettings());
+  bindEdgeUi();
   /* SAO: real button focus, explicit branches, one keyboard handler. */
   on(els.sao, 'click',e=>{
     const back=e.target.closest('[data-back]');

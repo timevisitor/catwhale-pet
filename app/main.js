@@ -35,6 +35,7 @@ const { createStore: createWalkStore, rescaleConfig: walkRescale, sameConfig: wa
 /* 本地媒体演出：SMTC 元数据 + WASAPI 出声进程 → 「在看视频 / 在听音乐」 */
 const { createMediaShow, probeScript, probeCs } = require('./media-show.js');
 const { createIsland } = require('./island.js');     // 灵动岛（头顶气泡）
+const { createEdgeMode, parseEdgeCliStyle, EDGE_STYLE_LABEL } = require('./edge-mode.js');   // 贴边爬行（原生外置助手）
 
 const SOLID = process.argv.includes('--solid');
 const BENCH = process.argv.includes('--bench');
@@ -64,6 +65,8 @@ const ENVCHECK = process.argv.includes('--envcheck');
 const STARTUPTEST = process.argv.includes('--startuptest');
 // --gamemode=on|off：启动即切手动游戏模式（Frida/CDP 验收用）
 const GAMEMODE_ARG = (process.argv.find((a) => a.startsWith('--gamemode=')) || '').split('=')[1] || '';
+// --edge-head / --edge-crawl：启动后进入贴边爬行（纯探头 / 领结）
+const EDGE_CLI_STYLE = parseEdgeCliStyle(process.argv);
 // --envdeploy=<everything|harness>:<目录>：非交互跑一次部署并打印结果 JSON（验收用；--no-mirror 关掉国内镜像）
 const ENVDEPLOY = (() => {
   const a = process.argv.find((x) => x.startsWith('--envdeploy='));
@@ -1728,8 +1731,69 @@ function resetCompatMode() {
   } catch (e) { /* ignore */ }
 }
 
+/* ---------- 贴边爬行（原生外置助手 edge/CatWhaleEdge.exe） ----------
+   协议：CatWhaleEdge.exe <宿主PID> head|bow <userData>；stdout 首行 ready 后才算进入。
+   - ready 之前普通桌宠保持可见；失败/超时/提前退出都不隐藏，由 onFail 兜底提示。
+   - 进入后把页面切到「类游戏模式」（暂停全部视频解码 / 收面板 / 停光标轮询 / 停媒体探测），
+     隐藏主窗与灵动岛；子进程退出或托盘「返回普通桌宠」→ 恢复普通桌宠。
+   - 游戏模式优先：游戏模式中不可拉起；进入游戏模式立刻清场且不恢复（恢复交给游戏模式自己）。 */
+function refreshEdgeUi(evt) {
+  const es = edge.status();
+  if (tray && !tray.isDestroyed()) {
+    try {
+      if (!gameMode.active) {
+        tray.setToolTip(es.state === 'running' ? 'DeepSeek-猫鲸（贴边爬行：' + es.label + '）' : 'DeepSeek-猫鲸');
+      }
+      tray.setContextMenu(buildTrayMenu());
+    } catch (e) {}
+  }
+  try { send('edge:state', Object.assign({}, es, { event: evt || '', at: Date.now() })); } catch (e) {}
+}
+const edge = createEdgeMode({
+  baseDir: __dirname,
+  userData: () => app.getPath('userData'),
+  pid: () => process.pid,
+  isGameMode: () => !!(gameMode.active || gameMode.manual === 'on'),
+  readyTimeoutMs: 8000,
+  onStarting: () => { refreshEdgeUi('starting'); },
+  onEnter: ({ style, pid }) => {
+    /* ready 之后才隐藏普通角色：页面先进入类游戏模式（停解码/收面板/停光标轮询），再藏主窗与岛 */
+    try { if (walkSelecting) { setWalkSelecting(false); send('pet:walksel-cancel', { reason: 'edge' }); } } catch (e) {}
+    setEscGuard(false);
+    setMouseInteractive(false, true);
+    send('pet:gamemode', { on: true, reason: 'edge' });
+    try { mediaShow.suspend('edge'); } catch (e) {}
+    try { unregisterHotkeys(); } catch (e) {}
+    try { const iw = island.win && island.win(); if (iw && !iw.isDestroyed()) iw.hide(); } catch (e) {}
+    if (win && !win.isDestroyed()) { try { win.hide(); } catch (e) {} }
+    refreshEdgeUi('enter:' + style);
+    console.log('EDGE_ENTER ' + JSON.stringify({ style, pid, visible: !!(win && !win.isDestroyed() && win.isVisible()) }));
+  },
+  onExit: ({ style, reason, restore }) => {
+    if (restore && !quitting && !gameMode.active) {
+      send('pet:gamemode', { on: false, reason: 'edge-off' });
+      showPetWindowInactive('edge-off');
+      setMouseInteractive(false, true);
+      try { mediaShow.resume(); } catch (e) {}
+      try { registerHotkeys(); } catch (e) {}
+      console.log('EDGE_RESTORED ' + JSON.stringify({ style, reason, restore, visible: !!(win && !win.isDestroyed() && win.isVisible()) }));
+    }
+    if (!quitting) refreshEdgeUi('exit:' + (reason || '') + (restore ? ':restore' : ':keep'));
+  },
+  onFail: ({ style, error }) => {
+    try {
+      if (tray && !tray.isDestroyed()) tray.displayBalloon({
+        title: '贴边模式未启动',
+        content: '请检查应用目录 edge 下的 CatWhaleEdge.exe、head.png、bow.png 是否齐全。（' + (error || '启动失败') + '）',
+      });
+    } catch (e) {}
+    refreshEdgeUi('fail:' + (error || ''));
+  },
+});
+
 function buildTrayMenu() {
   const al = autoLaunchInfo();
+  const edgeStatus = edge.status();
   const hk = searchHotkey ? '  ' + searchHotkey.replace('Control', 'Ctrl').replace('Space', '空格') : '';
   const chatHk = chatHotkey ? '  ' + chatHotkey.replace('Control', 'Ctrl') : '';
   const items = [];
@@ -1751,6 +1815,15 @@ function buildTrayMenu() {
   }
 
   items.push(
+    { label: '🧗 贴边爬行' + (edgeStatus.state === 'running' ? '（生效中：' + EDGE_STYLE_LABEL[edgeStatus.style] + '）' : (edgeStatus.state === 'starting' ? '（启动中…）' : '')), submenu: [
+        { label: '纯探头' + (edgeStatus.state === 'running' && edgeStatus.style === 'head' ? '（贴边中，点一下退出）' : (edgeStatus.state === 'starting' && edgeStatus.style === 'head' ? '（启动中…）' : '')), type: 'radio', checked: edgeStatus.state !== 'idle' && edgeStatus.style === 'head', enabled: !gameMode.active,
+          click: () => { edge.start('head'); } },
+        { label: '领结' + (edgeStatus.state === 'running' && edgeStatus.style === 'bow' ? '（贴边中，点一下退出）' : (edgeStatus.state === 'starting' && edgeStatus.style === 'bow' ? '（启动中…）' : '')), type: 'radio', checked: edgeStatus.state !== 'idle' && edgeStatus.style === 'bow', enabled: !gameMode.active,
+          click: () => { edge.start('bow'); } },
+        { type: 'separator' },
+        { label: edgeStatus.state === 'starting' ? '正在启动…（点此取消）' : '返回普通桌宠', enabled: edgeStatus.state !== 'idle',
+          click: () => { edge.stop({ restore: true, reason: 'tray' }); } },
+      ] },
     { label: '👀 显示桌宠 / 恢复窗口', enabled: !gameMode.active,
       click: () => { showPetWindow('tray-restore'); } },
     { type: 'separator' },
@@ -2320,6 +2393,7 @@ const gameMode = { active: false, reason: '', since: 0, manual: '', lastScan: 0,
    游戏模式 active 时保持隐藏——游戏期间桌宠不应因 second-instance / 其它入口弹出来。
    几何校准由 win 的 show/restore 事件负责，这里只负责把窗口恢复到可见态。 */
 function showPetWindow(reason) {
+  if (edge.status().state !== 'idle') edge.stop({ restore: true, reason: 'show-pet' });
   if (!win || win.isDestroyed() || gameMode.active) return false;
   try {
     if (win.isMinimized()) win.restore();
@@ -2368,6 +2442,7 @@ function applyGameMode(on, reason) {
   gameMode.active = on; gameMode.reason = on ? (reason || '') : ''; gameMode.since = Date.now();
   console.log('GAMEMODE ' + JSON.stringify({ on, reason: gameMode.reason }));
   if (on) {
+    try { edge.stop({ restore: false, reason: 'gamemode' }); } catch (e) {}
     unregisterHotkeys();
     try { sysinfo.stop(); sysinfo.stopLight(); } catch (e) {}
     /* 媒体演出：游戏期间绝不留常驻 PowerShell，也不让页面继续演（反作弊场景要求最少钩子/进程） */
@@ -2417,8 +2492,16 @@ function saveGameModeAuto(on) {
   cur.gameMode = Object.assign({}, cur.gameMode || {}, { auto: !!on });
   try { fs.writeFileSync(CFG_FILE, JSON.stringify(cur, null, 2)); } catch (e) {}
 }
-ipcMain.handle('gamemode:get', () => ({ active: gameMode.active, reason: gameMode.reason, manual: gameMode.manual,
-  auto: gameModeCfg().auto, scans: gameMode.scans, procs: GAME_GUARD_PROCS.concat(gameModeCfg().extra) }));
+ipcMain.handle('gamemode:get', () => {
+  const es = edge.status();
+  const edgeOn = es.state === 'running';
+  return { active: gameMode.active || edgeOn, reason: gameMode.active ? gameMode.reason : (edgeOn ? 'edge' : ''), manual: gameMode.manual,
+    auto: gameModeCfg().auto, scans: gameMode.scans, procs: GAME_GUARD_PROCS.concat(gameModeCfg().extra), edge: es };
+});
+/* 贴边爬行：控制面板 / 自动化入口（head=纯探头、bow=领结；游戏模式中 start 会拒绝） */
+ipcMain.handle('edge:get', () => edge.status());
+ipcMain.handle('edge:start', (_e, style) => edge.start(style));
+ipcMain.handle('edge:stop', () => edge.stop({ restore: true, reason: 'panel' }));
 
 /* ---------- 信息中枢：剪贴板 / 额度 / 消息 / 天气 / 待办 / 音乐 ----------
    设计要点：
@@ -2556,7 +2639,22 @@ ipcMain.handle('infohub:closeWindow', () => { try { if (hubWin && !hubWin.isDest
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => { showPetWindow('second-instance'); });
+  app.on('second-instance', (_e, argv) => {
+    /* 二次启动带 --edge-head / --edge-crawl：把请求交给已在跑的实例处理（避免多开助手进程）。
+       同一样式已在启动/生效时直接忽略——重复拉起是保护，不能再触发「同一样式再点=退出」把贴边误关掉；换样式才切换。 */
+    const want = parseEdgeCliStyle(argv || []);
+    if (want) {
+      const cur = edge.status();
+      if (cur.state !== 'idle' && cur.style === want) {
+        console.log('EDGE_SECOND_INSTANCE ' + JSON.stringify({ style: want, ok: false, error: cur.state === 'running' ? 'already-running' : 'already-starting' }));
+        return;
+      }
+      const r = edge.start(want);
+      console.log('EDGE_SECOND_INSTANCE ' + JSON.stringify({ style: want, ok: r.ok, error: r.error || '' }));
+      return;
+    }
+    showPetWindow('second-instance');
+  });
   // disable-features 只认最后一次 appendSwitch，必须拼成一份，不能各加各的
   app.commandLine.appendSwitch('disable-features',
     [...new Set(['CalculateNativeWinOcclusion', ...bootGuard.features])].join(','));
@@ -2588,6 +2686,13 @@ if (!app.requestSingleInstanceLock()) {
     if (GAMEMODE_ARG !== 'on') registerHotkeys();
     if (tray) tray.setContextMenu(buildTrayMenu());     // 菜单里显示实际热键
     startGameModeWatch();                               // 反作弊兼容：检测到 ACE 等就进游戏模式
+    // --edge-head / --edge-crawl：窗口与托盘就绪、游戏模式首轮判定之后再拉起（ready 前普通桌宠可见）
+    if (EDGE_CLI_STYLE) {
+      setTimeout(() => {
+        const r = edge.start(EDGE_CLI_STYLE);
+        console.log('EDGE_CLI ' + JSON.stringify({ style: EDGE_CLI_STYLE, ok: r.ok, error: r.error || '' }));
+      }, 650);
+    }
     // --searchtest=<query>：命令行跑一次搜索并打印 JSON（后端自检用）
     if (SEARCHTEST !== undefined) {
       setTimeout(async () => {
@@ -3306,7 +3411,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.on('window-all-closed', () => { if (quitting || process.platform !== 'darwin') app.quit(); });
-  app.on('before-quit', () => { quitting = true; try { sysinfo.dispose(); } catch (e) {} try { mediaShow.stopAll(); } catch (e) {} try { island.stop(); } catch (e) {} try { if (infoHub) infoHub.stop(); } catch (e) {} if (harness) { try { harness.shutdown(); } catch (e) {} harness = null; } });
+  app.on('before-quit', () => { quitting = true; try { edge.dispose('quit'); } catch (e) {} try { sysinfo.dispose(); } catch (e) {} try { mediaShow.stopAll(); } catch (e) {} try { island.stop(); } catch (e) {} try { if (infoHub) infoHub.stop(); } catch (e) {} if (harness) { try { harness.shutdown(); } catch (e) {} harness = null; } });
   app.on('will-quit', () => { cancelWindowDisplaySync(); cancelStartupIdleTasks(); try { globalShortcut.unregisterAll(); } catch (e) {} });
 }
 
