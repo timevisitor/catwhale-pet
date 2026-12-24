@@ -1,7 +1,7 @@
 // Local, read-only Agent dock compatible with `agent-dock.js`.
 //
 // Network service: 127.0.0.1:8770, GET `/health`, `/`, `/api`, POST `/state`.
-// Log adapters read at most the last 96 KiB of a session file.  This module never
+// Log adapters read bounded tails (96 KiB, or 512 KiB for DSH). This module never
 // executes an Agent command and never writes into an Agent's own directory.
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
+
+#[path = "dsh.rs"]
+mod dsh;
 
 const HOST: &str = "127.0.0.1";
 const DEFAULT_PORT: u16 = 8770;
@@ -127,6 +130,7 @@ struct ServerControl {
 struct Inner {
     cfg: DockConfig,
     sessions: BTreeMap<String, Session>,
+    dsh_cleared: HashMap<String, u64>,
     selected: Option<String>,
     pinned: Option<String>,
     channels: BTreeMap<String, Channel>,
@@ -200,6 +204,7 @@ fn runtime(app: &AppHandle) -> Arc<Runtime> {
                 inner: Mutex::new(Inner {
                     cfg,
                     sessions: BTreeMap::new(),
+                    dsh_cleared: HashMap::new(),
                     selected: None,
                     pinned: None,
                     channels: BTreeMap::new(),
@@ -219,6 +224,7 @@ fn runtime(app: &AppHandle) -> Arc<Runtime> {
 
     if !rt.poll_started.swap(true, Ordering::AcqRel) {
         let worker = rt.clone();
+        let mut scanner = dsh::Scanner::default();
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_millis(POLL_MS));
             if !worker.lock().cfg.enabled {
@@ -226,6 +232,7 @@ fn runtime(app: &AppHandle) -> Arc<Runtime> {
             }
             expire_sessions(&worker);
             scan_logs(&worker);
+            scan_dsh(&worker, &mut scanner);
             refresh_channels(&worker, false);
             emit_now(&worker);
         });
@@ -345,7 +352,7 @@ fn handle_connection(mut stream: TcpStream, rt: Arc<Runtime>) {
             }
             send_json(&mut stream, 200, Value::Object(value));
         }
-        ("GET", "/api") => send_json(&mut stream, 200, snapshot(&rt)),
+        ("GET", "/api") => send_json(&mut stream, 200, public_snapshot(snapshot(&rt))),
         ("POST", "/state") => {
             let raw = match serde_json::from_slice::<Value>(&request.body) {
                 Ok(raw) => raw,
@@ -364,6 +371,25 @@ fn handle_connection(mut stream: TcpStream, rt: Arc<Runtime>) {
         }
         _ => send_json(&mut stream, 404, json!({ "ok": false, "error": "not found" })),
     }
+}
+
+// External DSH is status-only. Preserve the existing API for other sources.
+fn public_snapshot(mut snapshot: Value) -> Value {
+    if let Some(sessions) = snapshot["sessions"].as_array_mut() {
+        for session in sessions {
+            if session["agent"] != "dsh" || session["source"] != "log" { continue; }
+            for field in ["lastUser", "lastAgent", "title", "cwd", "tool"] {
+                session[field] = Value::String(String::new());
+            }
+        }
+    }
+    if let Some(channels) = snapshot["channels"].as_array_mut() {
+        for channel in channels {
+            if channel["id"] != "dsh" { continue; }
+            channel["paths"] = Value::Array(Vec::new());
+        }
+    }
+    snapshot
 }
 
 fn read_request(stream: &mut TcpStream) -> Result<Request, (u16, &'static str, bool)> {
@@ -701,10 +727,54 @@ fn expire_sessions(rt: &Runtime) {
                 "waiting_user" => age <= STALE_WAITING_MS,
                 _ => true,
             },
+            "log" if session.agent == "dsh" => true, // replaced atomically by scan_dsh
             "log" => age <= LOG_LIVE_MS + 60_000,
             _ => true,
         }
     });
+}
+
+fn scan_dsh(rt: &Runtime, scanner: &mut dsh::Scanner) {
+    let done_ms = {
+        let inner = rt.lock();
+        if inner.disabled_agents.contains("dsh") { return; }
+        inner.cfg.keep_done_sec.saturating_mul(1000)
+    };
+    // No runtime mutex during filesystem work or decompression. Check roots
+    // each poll even when the channel was missing during startup.
+    let roots = dsh::roots();
+    let rows = scanner.scan(&roots, now_ms(), done_ms);
+    let mut inner = rt.lock();
+    if !inner.cfg.enabled || inner.disabled_agents.contains("dsh") { return; }
+    if let Some(channel) = inner.channels.get_mut("dsh") {
+        if channel.wired == roots.is_empty() { channel.checked_at = 0; }
+    }
+    let mut touched = HashSet::new();
+    let cleared = std::mem::take(&mut inner.dsh_cleared);
+    for row in rows {
+        let id = format!("external-{}", row.id);
+        let key = format!("dsh::{id}");
+        if matches!(row.state, "done" | "error") && cleared.get(&key) == Some(&row.at) {
+            inner.dsh_cleared.insert(key, row.at);
+            continue;
+        }
+        let previous = inner.sessions.get(&key);
+        if previous.is_some_and(|s| s.source != "log") { continue; }
+        let mut session = native_base(None, row.at);
+        session.key = key.clone();
+        session.session_id = id;
+        session.source = "log".into();
+        session.event = "log".into();
+        session.title = format!("外部 DSH · {}", &row.id[..6]);
+        session.state = row.state.into();
+        if let Some(old) = previous {
+            session.first_seen_at = old.first_seen_at;
+            if old.state == row.state { session.state_since = old.state_since; }
+        }
+        inner.sessions.insert(key.clone(), session);
+        touched.insert(key);
+    }
+    inner.sessions.retain(|key, s| s.agent != "dsh" || s.source != "log" || touched.contains(key));
 }
 
 #[derive(Clone)]
@@ -1102,6 +1172,14 @@ fn probe_channel(id: &str, port: u16) -> Probe {
             }
         }
         "dsh" => {
+            if !dsh::roots().is_empty() {
+                return Probe {
+                    available: true,
+                    wired: true,
+                    detail: "已发现外部 DSH 会话目录，只读跟随任务状态（无需部署内置聊天）".into(),
+                    ..Probe::default()
+                };
+            }
             let mut candidates = Vec::new();
             for key in ["DSH_HARNESS_REPO", "DSH_HARNESS_SRC"] {
                 if let Some(path) = std::env::var_os(key) {
@@ -1110,15 +1188,14 @@ fn probe_channel(id: &str, port: u16) -> Probe {
             }
             candidates.push(home.join("Documents").join("deepseek-harness"));
             candidates.push(home.join("deepseek-harness"));
-            if let Some(path) = candidates.iter().find(|path| path.is_dir() && path.join("packages").is_dir()) {
+            if candidates.iter().any(|path| path.is_dir() && path.join("packages").is_dir()) {
                 Probe {
                     available: true,
-                    detail: "桌宠内置通道（聊天时实时上报）".into(),
-                    paths: vec![path.clone()],
+                    detail: "桌宠内置聊天可实时上报；等待外部 DSH 写入会话".into(),
                     ..Probe::default()
                 }
             } else {
-                Probe { detail: "没找到 harness 仓库（托盘设置里指定后可用）".into(), ..Probe::default() }
+                Probe { detail: "等待外部 DSH 写入会话；监听状态无需部署内置聊天".into(), ..Probe::default() }
             }
         }
         "generic" => Probe {
@@ -1336,6 +1413,11 @@ pub fn dock_clear_ended(app: AppHandle) -> u64 {
     let removed = {
         let mut inner = rt.lock();
         let before = inner.sessions.len();
+        let cleared = inner.sessions.values()
+            .filter(|s| s.agent == "dsh" && s.source == "log" && matches!(s.state.as_str(), "done" | "error"))
+            .map(|s| (s.key.clone(), s.updated_at))
+            .collect::<Vec<_>>();
+        inner.dsh_cleared.extend(cleared);
         inner.sessions.retain(|_, session| !matches!(session.state.as_str(), "done" | "error" | "sleeping"));
         before - inner.sessions.len()
     } as u64;

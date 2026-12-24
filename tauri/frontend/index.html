@@ -586,6 +586,8 @@ function resolveState() {
   // 固定表情、任务和拖动均高于菜单；stand_arms 不会截断这些动作。
   if (M.react && now() < M.reactUntil && usable(M.react)) return M.react;
   if (M.menuOpen) return byRole('menu') || idleState();
+  if (M.dsh === 'waiting_user' && usable('stand_arms')) return 'stand_arms';
+  if (M.dsh === 'working' && usable('working')) return 'working';
   // 媒体演出只替换普通 idle：三遍后休息 24~30 秒，期间也不抽自动动作。
   if (M.media.playing) {
     if (isMediaPerformance(M.media.id) && usable(M.media.id)) return M.media.id;
@@ -652,7 +654,7 @@ function tick(force) {
     M.media.restUntil = 0;
   }
   if (skinPending && !skinLoading && !userActionActive()) requestSkinLoad();
-  const canRoll = M.opts.auto && !M.dragging && !M.menuOpen && !M.walking && !M.react && !M.taskId &&
+  const canRoll = M.opts.auto && !M.dsh && !M.dragging && !M.menuOpen && !M.walking && !M.react && !M.taskId &&
     !M.media.playing && (now() - M.lastInteract >= IDLE_HOLD_MS) && (now() >= M.loungeUntil);
   if (canRoll) rollLounge();
   const want = resolveState();
@@ -946,6 +948,21 @@ T.event.listen('pet:play', function (e) {
   if (once.length) playOnce(once[Math.floor(Math.random() * once.length)], true);
 }).then(function () { window.__listenOk = 'ok'; })
   .catch(function (err) { window.__listenOk = 'fail: ' + err; });
+
+// 外部 DSH 只覆盖空闲动作，不抢拖动、手动任务、菜单和游戏模式。
+let previousDsh = new Set();
+function followDsh(snapshot) {
+  const rows = ((snapshot && snapshot.sessions) || []).filter(s => s.agent === 'dsh' && s.source === 'log');
+  const running = rows.filter(s => s.state === 'working' || s.state === 'waiting_user');
+  const ended = rows.find(s => previousDsh.has(s.key) && (s.state === 'done' || s.state === 'error'));
+  previousDsh = new Set(running.map(s => s.key));
+  M.dsh = running.some(s => s.state === 'waiting_user') ? 'waiting_user' : running.length ? 'working' : '';
+  if (ended && !M.dsh && !M.gameMode && !M.dragging && !M.walking && !M.menuOpen && !M.taskId && !M.react) {
+    const id = ended.state === 'error' ? 'dizzy' : 'jump_high';
+    if (usable(id)) playOnce(id, true);
+  }
+}
+T.event.listen('dock:update', e => followDsh(e.payload)).then(() => invoke('dock_get').then(followDsh)).catch(() => {});
 
 T.event.listen('pet:task', function (e) {
   if (M.gameMode) return;
