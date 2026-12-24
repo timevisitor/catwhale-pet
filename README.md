@@ -5,7 +5,7 @@
 
 | | |
 |---|---|
-| **便携包** | [下载最新 Windows x64 版](https://github.com/timevisitor/catwhale-pet/releases/latest) · 下载 `catwhale-pet-v版本号-win-x64.zip`，完整解压后启动 `桌宠.exe`。旧版 Tauri 预览包见 [v0.7.1](https://github.com/timevisitor/catwhale-pet/releases/tag/v0.7.1) |
+| **便携包** | [下载最新 Windows x64 版](https://github.com/timevisitor/catwhale-pet/releases/latest) · 下载 `catwhale-pet-v版本号-win-x64.zip`，完整解压后启动 `桌宠.exe`。轻量版选同一发布页的 `catwhale-poc` 包 |
 | **贴边爬行** | 右击托盘 → 贴边爬行 → 纯探头 / 领结。左键点一下掉头，拖动可提起，右键调范围、速度和大小或返回普通桌宠。也可用参数 `--edge-head`、`--edge-crawl` 直接进入。 |
 | **皮肤编辑器** | `skin-editor/启动编辑器.bat`（独立窗口程序，不装也能不用）：导入自己的动作视频、改触发逻辑与权重、自由调大小与宽高比例，保存后桌宠 2~3 秒自动换装 |
 | **网页版演示** | 双击 `web/启动桌宠.bat`，或直接打开 `web/index.html`（网页版与桌面版共用同一套素材与状态机） |
@@ -60,7 +60,7 @@
   （Agent / 会话 / 状态 / 当前工具 / 目录 / 来源 / 最后一句），头部一键静音。
   状态入口是本地 `127.0.0.1:8770/state`（只绑本机、不开放局域网）；Hermes 一条命令接上
   （`node tools/dock-install-hermes-hooks.js`，写前备份并自检），Codex / Claude Code 直接读会话日志跟随，
-  DeepSeek Harness 走桌宠内置通道，其余 Agent 用完 hooks 推同一个口即可。详见 `docs/Agent看板.md`。
+  v0.8.6 起，DeepSeek Harness 可直接跟随本机桌面版与 CLI 的任务状态，无需一键部署。内置聊天仍走独立通道。详见 `docs/Agent看板.md`。
 - **作息导演层**（v0.3.0）：空闲行为不再是一颗骰子，而是「时钟节律 × CPU 负载」两层的倍率。
   7 个时段（清晨/上午/中午/下午/下班/晚上/深夜）各自给每个动作一个倍率（0 = 不出，1 = 原权重，>1 = 更常出），
   时段边界前后各 10 分钟交叉渐变，**不会整点硬切**；CPU 走 EMA 平滑 + 三档滞回（安静/常态/热闹）+ 90 秒最短停留，

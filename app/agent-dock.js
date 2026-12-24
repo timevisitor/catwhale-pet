@@ -25,6 +25,7 @@ const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 const { EventEmitter } = require('node:events');
+const dsh = require('./dsh-log');
 
 const STATES = ['idle', 'working', 'speaking', 'waiting_user', 'done', 'error', 'sleeping'];
 const STATE_RANK = { waiting_user: 6, error: 5, working: 4, speaking: 3, done: 2, idle: 1, sleeping: 0 };
@@ -198,6 +199,7 @@ function defaultProbes(cfg, env = process.env) {
         : { available: false, detail: '没找到 WorkBuddy（可用 POST /state 推送）' };
     },
     dsh() {
+      if (dsh.roots(env).some(dsh.directory)) return {available: true, wired: true, detail: '发现本机 DSH 会话目录，自动跟随任务状态（无需部署聊天）'};
       const cands = [
         cfg.harnessRepo,
         path.join(home, 'Documents', 'deepseek-harness'),
@@ -206,7 +208,7 @@ function defaultProbes(cfg, env = process.env) {
       const hit = cands.find((p) => existsDir(p) && existsDir(path.join(p, 'packages')));
       return hit
         ? { available: true, detail: '桌宠内置通道（聊天时实时上报）', paths: [hit] }
-        : { available: false, detail: '没找到 harness 仓库（托盘设置里指定后可用）' };
+        : { available: false, detail: '等待本机 DSH 写入会话，跟随状态无需部署聊天' };
     },
     generic() { return { available: true, detail: '通用推送通道：任何程序 POST /state 即可' }; },
   };
@@ -336,6 +338,8 @@ class AgentDock extends EventEmitter {
       });
     });
     this.refreshChannels();
+    this.dshCleared = new Map();
+    this._pollDsh();
     this.timer = setInterval(() => this._tick(), this.cfg.pollMs);
     if (this.timer.unref) this.timer.unref();
     this.log(`[dock] listening on http://${this.cfg.host}:${this.cfg.port}`);
@@ -344,6 +348,9 @@ class AgentDock extends EventEmitter {
 
   async stop() {
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    const watcher = this.dshWatcher;
+    this.dshWatcher = null;
+    if (watcher) await watcher.stop();
     if (this.server) {
       const srv = this.server;
       this.server = null;
@@ -505,6 +512,7 @@ class AgentDock extends EventEmitter {
     const now = Date.now();
     this._expire(now);
     this._scanLogs(now);
+    this._pollDsh();
     this.refreshChannels(false);
     this._emit(true);
   }
@@ -518,10 +526,47 @@ class AgentDock extends EventEmitter {
         else if (s.state === 'speaking' && now - s.updatedAt > this.cfg.staleSpeakingMs) this.sessions.delete(key);
         else if (s.state === 'idle' && now - s.updatedAt > this.cfg.staleIdleMs) this.sessions.delete(key);
         else if (s.state === 'waiting_user' && now - s.updatedAt > this.cfg.staleWaitingMs) this.sessions.delete(key);
-      } else if (s.source === 'log') {
+      } else if (s.source === 'log' && s.agent !== 'dsh') {
         if (now - s.updatedAt > this.cfg.logLiveMs + 60_000) this.sessions.delete(key);
       }
     }
+  }
+
+  _pollDsh() {
+    if (!this.server || this.disabledAgents?.has('dsh')) return;
+    const failed = () => {
+      this.log('[dock] DSH 状态读取失败，稍后重试');
+      this.dshWatcher = null;
+      this._applyDsh([]);
+    };
+    try {
+      if (!this.dshWatcher) this.dshWatcher = dsh.watch(this.env, this.cfg, rows => this._applyDsh(rows), failed);
+      this.dshWatcher.poll();
+    } catch { failed(); }
+  }
+
+  _applyDsh(rows) {
+    if (this.disabledAgents?.has('dsh')) rows = [];
+    const visible = new Set();
+    for (const {id, state, at} of rows) {
+      const key = `dsh::external-${id}`;
+      if (this.dshCleared.get(key) === at) continue;
+      const prev = this.sessions.get(key);
+      if (prev && prev.source !== 'log') continue;
+      visible.add(key);
+      this.sessions.set(key, {
+        key, agent: 'dsh', agentName: agentMeta('dsh').name, accent: agentMeta('dsh').accent,
+        sessionId: 'external-' + id, state, event: 'log', source: 'log', title: '外部 DSH · ' + id.slice(0, 6),
+        cwd: '', tool: '', lastUser: '', lastAgent: '', firstSeenAt: prev?.firstSeenAt || at,
+        updatedAt: at, stateSince: prev?.state === state ? prev.stateSince : at,
+      });
+    }
+    for (const [key, s] of this.sessions) {
+      if (s.agent === 'dsh' && s.source === 'log' && !visible.has(key)) this.sessions.delete(key);
+    }
+    for (const [key, at] of this.dshCleared) if (Date.now() - at > this.cfg.keepDoneMs) this.dshCleared.delete(key);
+    if (rows.length && !this.channels.get('dsh')?.wired) this.refreshChannels();
+    this._emit(true);
   }
 
   _scanLogs(now) {
@@ -601,6 +646,7 @@ class AgentDock extends EventEmitter {
   setChannelEnabled(agent, on) {
     if (!this.disabledAgents) this.disabledAgents = new Set();
     if (on) this.disabledAgents.delete(agent); else this.disabledAgents.add(agent);
+    if (agent === 'dsh' && !on && this.dshCleared) this._applyDsh([]);
     this._emit(true);
     return this.snapshot();
   }
@@ -636,7 +682,10 @@ class AgentDock extends EventEmitter {
   clearEnded() {
     let n = 0;
     for (const [key, s] of this.sessions) {
-      if (s.state === 'done' || s.state === 'error' || s.state === 'sleeping') { this.sessions.delete(key); n++; }
+      if (s.state === 'done' || s.state === 'error' || s.state === 'sleeping') {
+        if (s.agent === 'dsh' && s.source === 'log') this.dshCleared?.set(key, s.updatedAt);
+        this.sessions.delete(key); n++;
+      }
     }
     this._emit(true);
     return n;

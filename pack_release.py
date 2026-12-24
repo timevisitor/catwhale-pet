@@ -108,7 +108,11 @@ def write_readme(path):
   Ctrl+Shift+F    = 打开文件搜索
   Esc             = 关闭当前面板（面板开着时窗口失焦也能关）
 
-【第一步：让它自己检查环境（v0.1.3 起）】
+【只看本机 DSH 进度】
+  启动猫鲸，在 DSH 桌面版或命令行照常发任务。只跟随本地会话状态，无需部署聊天。
+  只在有会话记录更新时显示，远程主机上的日志不会自动同步。
+
+【可选：检查聊天与搜索环境】
   第一次启动时，桌宠会自动做一次**快检**（不联网、不扫盘），看两样东西齐不齐：
       · 聊天要用的 DeepSeek Harness    · 文件搜索要用的 Everything
   缺哪样就弹一个「环境自检」窗口，每一项都带按钮：
@@ -199,7 +203,7 @@ def copy_app_tree(app_dir, APP):
             shutil.copytree(src, dst, ignore=shutil.ignore_patterns('README.md'))
         else:
             shutil.copy2(src, dst)
-    required = ["main.js", "preload.js", "harness-client.js", "updater.js", "sysinfo.js", "agent-dock.js", "media-response.js", "animation-loop-config.js", "walk-config.js", "llm-client.js", "character-card.js", "persona-store.js", "renderer/persona.js", "renderer/persona.css",
+    required = ["main.js", "preload.js", "harness-client.js", "updater.js", "sysinfo.js", "agent-dock.js", "dsh-log.js", "media-response.js", "animation-loop-config.js", "walk-config.js", "llm-client.js", "character-card.js", "persona-store.js", "renderer/persona.js", "renderer/persona.css",
                 "package.json", "renderer/index.html", "renderer/animation-loop.js", "renderer/emotion.js", "renderer/pet-pointer.js", "renderer/walk-geom.js", "renderer/walk-command.js", "tools/sysinfo.ps1", "harness-sdk/pet-sdk.patch.yml",
                 # 桌面走动：素材（两方向）+ 几何/指令模块（缺任一 → 走动退化成默认动作或整段失效）
                 "renderer/assets/video/walk_left.webm", "renderer/assets/video/walk_right.webm",

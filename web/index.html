@@ -720,9 +720,9 @@ body.island-on #dockchip{display:none !important}
   <div class="sbox"><span>🩺</span><b style="font-size:13px">环境自检</b>
     <span class="scount" id="envStatus"></span></div>
   <div class="sform">
-    <div class="hint" id="envIntro">桌宠的「聊天」要用 DeepSeek Harness，「文件搜索」要用 Everything。两项都没装也能用其它功能，随时可从托盘菜单再来这里。</div>
+    <div class="hint" id="envIntro">只想看进度？直接在本机 DSH 里发任务，猫鲸会自动跟随，无需一键部署。下方两项是可选功能，可直接关闭。</div>
     <div class="card" id="envCardHarness">
-      <div class="ctitle"><span>🧠</span><span>DeepSeek Harness（聊天）</span>
+      <div class="ctitle"><span>🧠</span><span>DeepSeek Harness（仅桌宠内聊天）</span>
         <span class="cflag" id="envFlagHarness">检测中…</span></div>
       <div class="cdesc" id="envDescHarness"></div>
       <div class="act" id="envActHarness"></div>
@@ -4918,6 +4918,7 @@ const ENV_STATUS = {
   nodeps:      ['warn', '⚠ 缺依赖'],
   norepo:      ['bad',  '✗ 目录不对'],
   missing:     ['bad',  '✗ 未就绪'],
+  optional:    ['warn', '可选 · 未部署'],
   'missing-es':['bad',  '✗ es.exe 缺失'],
 };
 
@@ -4979,11 +4980,11 @@ function renderEnv(r){
   const toolLine = `git <b>${envEsc((t.git&&t.git.version)||'未装')}</b> · node <b>${envEsc((t.node&&t.node.version)||'未装')}</b> · pnpm <b>${envEsc((t.pnpm&&t.pnpm.version)||'未装')}</b>`;
   const items = r.items || [];
   const okCount = items.filter((i)=>i.status==='ok').length;
-  els.envStatus.textContent = r.allOk ? '全部就绪 ✓' : `有 ${items.length - okCount} 项需要处理`;
+  els.envStatus.textContent = r.allOk ? '全部就绪 ✓' : `有 ${items.length - okCount} 项可选功能未就绪`;
 
   /* ---- harness 卡片 ---- */
   const h = items.find((i)=>i.id==='harness') || { status:'missing' };
-  envFlag('harness', h.status);
+  envFlag('harness', h.status === 'missing' ? 'optional' : h.status);
   envDesc('harness', `状态：${envEsc(h.detail || '')}<br>工具链：${toolLine}`);
   let ha = '';
   if (h.status === 'ok'){

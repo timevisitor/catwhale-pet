@@ -29,10 +29,16 @@
 | **OpenClaw** | 用它自己的网关/插件钩子推 `POST /state`（`agent:"openclaw"`） | ⚠️ 本机未安装 |
 | **MiMoCode** | 插件推送 `POST /state`（`agent:"mimocode"`） | ⚠️ 本机未安装 |
 | **WorkBuddy** | 它的 hook 推 `POST /state`（`agent:"workbuddy"`） | ⚠️ 本机未安装（目录探测通过即显示可用） |
-| **DeepSeek Harness** | 桌宠内置：聊天时的 `harness:status` / `harness:event` 直接喂中枢 | ✅ 通道可用（聊天即上报） |
+| **DeepSeek Harness** | 本机 Desktop / CLI 自动只读会话状态；桌宠内置聊天另走原生事件 | 不需要为外部跟随部署聊天 |
 | 其它/自定义 | 任何程序 `POST /state`，`agent` 可写任意 id | ✅ 通用通道 |
 
 **没有一个在装"假装能监控"**：没装的通道在面板里明确写"未安装 + 怎么接"。
+
+### 只看外部 DSH 状态（v0.8.6）
+
+启动普通桌宠，在本机 DSH 发任务。跟随不需要源码仓库、API Key 或安装钩子。每约两秒检查 `%APPDATA%/dsh-desktop/harness/sessions`、`~/.dsh/sessions` 和 `DSH_HOME` 下的 `sessions`。支持工作区/会话目录中的 `session.jsonl.zstd`、`session.v4.jsonl.zstd` 以及相应明文 JSONL。默认开启，关闭看板可在配置目录的 `dock.json` 设置 `enabled: false` 后重启。
+
+仅向看板提供匿名会话编号和任务状态，不发送外部 DSH 对话、工具参数或工作目录。不显示百分比；以日志写入为准。没有落盘、长时间无事件、超大帧、非标准目录或远端主机可能不显示。取消和中断不报成功。
 
 ## 3. 推送契约（两种形状都收）
 
