@@ -42,8 +42,8 @@
     position:fixed; left:0; top:0; z-index:10;
     width:var(--pet-w); height:var(--pet-h);
     cursor:grab; touch-action:none; will-change:left,top;
-    filter: drop-shadow(0 16px 16px rgba(0,0,0,.30));
   }
+  body.custom-skin #pet{filter:drop-shadow(0 16px 16px rgba(0,0,0,.30));}
   #pet.dragging{cursor:grabbing;}
   #pet.moving{transition:left .5s cubic-bezier(.3,.8,.3,1), top .5s cubic-bezier(.3,.8,.3,1);}
   #pet video{
@@ -810,6 +810,7 @@ body.island-on #dockchip{display:none !important}
 <script src="walk-geom.js"></script>
 <script src="walk-command.js"></script>
 <script src="animation-loop.js"></script>
+<script src="idle-transitions.js"></script>
 <script src="emotion.js"></script>
 <script src="pet-pointer.js"></script>
 <script src="media-show-page.js"></script>
@@ -1185,17 +1186,48 @@ function tick(){
   /* 巡游开着时不让「空闲随机」再来抢动作：两者都是"没人管时自己在动"，
      同时生效就会互相打断（测试里表现为走走停停、起步间隔忽长忽短）。 */
   if (!AL.run && !M.emote && opt.auto && !M.dragging && !M.menuOpen && !M.searchOpen && !M.chatOpen && !M.envOpen && !M.chatBusy && M.taskCount === 0 && !M.react &&
-      !WALK.cfg.enabled &&
+      !WALK.cfg.enabled && !idleTransitions?.busy() &&
       now() - M.lastInteract >= IDLE_HOLD_MS && now() >= M.loungeUntil){
     rollLounge();
   }
   applyState();
 }
 
+// 片段只在第一次切到相关动作时加载，复用普通视频的单路播放、命中和镜像逻辑。
+function prepareTransition(id){
+  if (videos[id]) return;
+  const v = document.createElement('video');
+  videos[id] = v;
+  v.muted = true;
+  v.playsInline = true;
+  v.disablePictureInPicture = true;
+  v.preload = 'auto';
+  v.addEventListener('ended', () => { if (cur === id) applyState(); });
+  v.addEventListener('error', () => {
+    idleTransitions.fail(id);
+    if (cur === id) applyState();
+  });
+  v.src = VIDEO_DIR + id.slice(1) + '.webm';
+  pet.appendChild(v);
+}
+const idleTransitions = window.CatwhaleIdleTransitions?.create({
+  getVideo: id => videos[id], prepare: prepareTransition, now: () => now(),
+  play: id => play(id),
+  onArrive: (id, elapsed) => {
+    if (id === M.lounge) M.loungeUntil += elapsed;
+  }
+});
 function applyState(){
   if (M.gameMode) return;
   const want = resolveState();
-  if (want && want !== cur && states[want]) play(want);
+  if (want && states[want]){
+    const ambient = !activeSkin && !AL.run && !M.react && !M.emote && !M.mediaKind &&
+      opt.auto && now() - M.lastInteract >= IDLE_HOLD_MS &&
+      want === M.lounge && (want === 'idle' || states[want].role === 'lounge' ||
+        (want === 'working' && !M.chatBusy && !M.taskCount && !M.dockState));
+    if (idleTransitions) idleTransitions.update(cur, want, ambient);
+    else if (want !== cur) play(want);
+  }
   updateStateLine(want);
 }
 
@@ -1764,7 +1796,7 @@ function play(id){
   pauseOthers(next);
   next.classList.add('active');
   next.style.transform = videoTransform(id);
-  next.loop = (states[id].mode === 'loop');
+  next.loop = (states[id]?.mode === 'loop');
   next.playbackRate = baseRate * stateRate(id) * (id.startsWith('emo_') ? 1 : directorRate());
   cur = id;
   try{
@@ -3908,6 +3940,7 @@ async function loadActiveSkin(){
     }
     states = merged;
     activeSkin = sk;
+    document.body.classList.add('custom-skin');
   }catch(e){ /* 皮肤坏了就退回内置，不影响桌宠启动 */ }
 }
 
@@ -4085,7 +4118,7 @@ function alphaBitmap(){
   if (!v || v.readyState < 2) return null;
   const t = now();
   // 优化：静止状态延长缓存到1000ms，减少canvas操作
-  const cacheTime = (cur === 'idle' || cur === 'lounge') ? 1000 : 400;
+  const cacheTime = cur?.startsWith('@') ? 80 : (cur === 'idle' || cur === 'lounge') ? 1000 : 400;
   if (alphaCache.state === cur && alphaCache.img && t - alphaCache.t < cacheTime) return alphaCache;
   alphaCache.state = cur; alphaCache.t = t;
   try{

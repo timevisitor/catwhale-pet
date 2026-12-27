@@ -8,7 +8,7 @@
     "file": "idle.webm",
     "duration": 4.042,
     "frames": 97,
-    "bytes": 1514191
+    "bytes": 1894289
   },
   "grabbed": {
     "id": "grabbed",
@@ -19,7 +19,7 @@
     "file": "grabbed.webm",
     "duration": 4.042,
     "frames": 97,
-    "bytes": 1879423
+    "bytes": 2188965
   },
   "working": {
     "id": "working",
@@ -31,7 +31,7 @@
     "file": "working.webm",
     "duration": 4.042,
     "frames": 97,
-    "bytes": 1049580
+    "bytes": 1460173
   },
   "drop": {
     "id": "drop",
@@ -43,7 +43,7 @@
     "file": "drop.webm",
     "duration": 4.042,
     "frames": 97,
-    "bytes": 1971295
+    "bytes": 1303347
   },
   "tail_open": {
     "id": "tail_open",
@@ -56,7 +56,7 @@
     "file": "tail_open.webm",
     "duration": 4.042,
     "frames": 97,
-    "bytes": 1570563
+    "bytes": 1374764
   },
   "stand_arms": {
     "id": "stand_arms",
@@ -67,7 +67,7 @@
     "file": "stand_arms.webm",
     "duration": 4.042,
     "frames": 97,
-    "bytes": 1353764
+    "bytes": 1327518
   },
   "tail_closed": {
     "id": "tail_closed",
@@ -80,7 +80,7 @@
     "file": "tail_closed.webm",
     "duration": 3.75,
     "frames": 90,
-    "bytes": 1640118
+    "bytes": 1938435
   },
   "eat": {
     "id": "eat",
@@ -92,7 +92,7 @@
     "file": "eat.webm",
     "duration": 3.75,
     "frames": 90,
-    "bytes": 1075397
+    "bytes": 1615128
   },
   "sit_chair": {
     "id": "sit_chair",
@@ -105,7 +105,7 @@
     "file": "sit_chair.webm",
     "duration": 3.75,
     "frames": 90,
-    "bytes": 1530345
+    "bytes": 1784722
   },
   "doze": {
     "id": "doze",
@@ -118,7 +118,7 @@
     "file": "doze.webm",
     "duration": 3.75,
     "frames": 90,
-    "bytes": 980687
+    "bytes": 1344106
   },
   "big_bowl": {
     "id": "big_bowl",
@@ -130,7 +130,7 @@
     "file": "big_bowl.webm",
     "duration": 3.75,
     "frames": 90,
-    "bytes": 1236855
+    "bytes": 1433449
   },
   "jump_high": {
     "id": "jump_high",
@@ -142,7 +142,7 @@
     "file": "jump_high.webm",
     "duration": 4.458,
     "frames": 107,
-    "bytes": 3412581
+    "bytes": 2414205
   },
   "stretch": {
     "id": "stretch",
@@ -155,7 +155,7 @@
     "file": "stretch.webm",
     "duration": 5.167,
     "frames": 124,
-    "bytes": 3026371
+    "bytes": 1439935
   },
   "run": {
     "id": "run",
@@ -168,7 +168,7 @@
     "file": "run.webm",
     "duration": 4.208,
     "frames": 101,
-    "bytes": 4333744
+    "bytes": 2953189
   },
   "dizzy": {
     "id": "dizzy",
@@ -182,7 +182,7 @@
     "file": "dizzy.webm",
     "duration": 5.167,
     "frames": 124,
-    "bytes": 3830197
+    "bytes": 2580118
   },
   "read": {
     "id": "read",
@@ -195,7 +195,7 @@
     "file": "read.webm",
     "duration": 5.0,
     "frames": 120,
-    "bytes": 2640166
+    "bytes": 1581690
   },
   "emo_shy": {
     "id": "emo_shy",
@@ -207,7 +207,7 @@
     "file": "emo_shy.webm",
     "duration": 5.167,
     "frames": 124,
-    "bytes": 2647622
+    "bytes": 1839308
   },
   "emo_happy": {
     "id": "emo_happy",
@@ -219,7 +219,7 @@
     "file": "emo_happy.webm",
     "duration": 3.292,
     "frames": 79,
-    "bytes": 3450334
+    "bytes": 1842624
   },
   "emo_proud": {
     "id": "emo_proud",
@@ -231,7 +231,7 @@
     "file": "emo_proud.webm",
     "duration": 5.167,
     "frames": 124,
-    "bytes": 4276916
+    "bytes": 1914240
   },
   "emo_think": {
     "id": "emo_think",
@@ -243,7 +243,7 @@
     "file": "emo_think.webm",
     "duration": 5.167,
     "frames": 124,
-    "bytes": 3732491
+    "bytes": 2017384
   },
   "emo_surprised": {
     "id": "emo_surprised",
@@ -255,7 +255,7 @@
     "file": "emo_surprised.webm",
     "duration": 5.167,
     "frames": 124,
-    "bytes": 3768474
+    "bytes": 1810365
   },
   "emo_wave": {
     "id": "emo_wave",
@@ -267,7 +267,7 @@
     "file": "emo_wave.webm",
     "duration": 5.167,
     "frames": 124,
-    "bytes": 3148232
+    "bytes": 1093648
   },
   "emo_angry": {
     "id": "emo_angry",
@@ -279,7 +279,7 @@
     "file": "emo_angry.webm",
     "duration": 5.167,
     "frames": 124,
-    "bytes": 4488634
+    "bytes": 1973936
   },
   "emo_sad": {
     "id": "emo_sad",
@@ -291,7 +291,7 @@
     "file": "emo_sad.webm",
     "duration": 5.167,
     "frames": 124,
-    "bytes": 2766341
+    "bytes": 1916583
   },
   "sing_mic": {
     "id": "sing_mic",
@@ -302,7 +302,7 @@
     "file": "sing_mic.webm",
     "duration": 4.625,
     "frames": 111,
-    "bytes": 4235804
+    "bytes": 1971759
   },
   "watch_tv": {
     "id": "watch_tv",
@@ -313,6 +313,6 @@
     "file": "watch_tv.webm",
     "duration": 5.0,
     "frames": 120,
-    "bytes": 2244440
+    "bytes": 1541182
   }
 }
