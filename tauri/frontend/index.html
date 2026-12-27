@@ -13,7 +13,8 @@
   #stage video{position:absolute;left:0;bottom:0;width:100%;height:100%;object-fit:contain;
     opacity:0;transition:opacity .08s linear;pointer-events:none;
     transform-origin:50% 96.67%;   /* 缩放基准＝脚底基线(1450/1500)，放大不会离地、也不会把脚裁掉 */
-    filter:drop-shadow(0 16px 16px rgba(0,0,0,.30))}
+  }
+  body.custom-skin #stage video{filter:drop-shadow(0 16px 16px rgba(0,0,0,.30))}
   #stage video.on{opacity:1}
   #shadow{position:fixed;left:50%;bottom:2px;transform:translateX(-50%);width:62%;height:26px;
     pointer-events:none;opacity:0;transition:opacity .18s;
@@ -45,6 +46,7 @@
   <button id="close" title="退出">✕</button>
 </div>
 
+<script src="idle-transitions.js"></script>
 <script>
 'use strict';
 const T = window.__TAURI__;
@@ -56,6 +58,7 @@ const now = () => Date.now();
 let states = {};
 let order = [];
 let skinName = '内置', builtinDir = '';
+let customSkin = false;
 
 const BUILTIN = {
   idle:          { name: '待机',   file: 'assets/idle.webm',          mode: 'loop', role: 'idle',     weight: 20 },
@@ -138,13 +141,17 @@ async function loadSkin() {
     // `assets/assets/…` 而全部 404，v0.7.0 第一次打包就是这样）。用户皮肤带着
     // 自己的绝对目录进来，同名动作覆盖内置，皮肤优先不变。
     if (!builtinDir) console.warn('builtin_asset_dir 为空：内置动作会退化成相对路径，必然 404');
+    idleTransitions.cancel();
+    customSkin = false;
     states = buildStates(BUILTIN, builtinDir);
     if (r && r.ok && r.actions && Object.keys(r.actions).length) {
       buildStates(r.actions, r.dir, states);
+      customSkin = true;
       skinName = r.name || r.slug;
     } else {
       skinName = '内置';
     }
+    document.body.classList.toggle('custom-skin', customSkin);
     failed.clear();
     lastGridSig = '';
     order = Object.keys(states);
@@ -307,6 +314,7 @@ function play(id, opts) {
     finished = true;
     cleanup();
     failed.add(id);
+    if (id.startsWith('@')) idleTransitions.fail(id);
     stopSegmentLoop(next);
     next._playFail = null;
     // 复用过的素材播不起来：下一回按新素材重新加载
@@ -429,7 +437,7 @@ vids.forEach(function (v) {
       return;
     }
     if (M.react === cur) M.react = null;
-    tick(true);
+    tick(!idleTransitions.busy());
   });
 });
 
@@ -645,6 +653,17 @@ function rollLounge() {
   window.__lastRoll = { at: now(), kind: 'lounge', id: chosen, phase: c.phase, span: M.loungeUntil - now() };
 }
 
+const idleTransitions = window.CatwhaleIdleTransitions.create({
+  getVideo: id => vids.find(v => v._stateId === id) || activeVideo(),
+  prepare: id => {
+    if (states[id]) return;
+    const info = buildStates({ [id]: { file: 'assets/' + id.slice(1) + '.webm',
+        role: 'transition', mode: 'once' } }, builtinDir);
+    Object.defineProperty(states, id, { value:info[id], enumerable:false });
+  },
+  play: id => play(id, { once: isMediaPerformance(id) }),
+  now, onArrive: (id, elapsed) => { if (id === M.lounge) M.loungeUntil += elapsed; }
+});
 function tick(force) {
   if (M.gameMode) return;
   if (M.react && now() >= M.reactUntil) M.react = null;
@@ -656,9 +675,18 @@ function tick(force) {
   if (skinPending && !skinLoading && !userActionActive()) requestSkinLoad();
   const canRoll = M.opts.auto && !M.dsh && !M.dragging && !M.menuOpen && !M.walking && !M.react && !M.taskId &&
     !M.media.playing && (now() - M.lastInteract >= IDLE_HOLD_MS) && (now() >= M.loungeUntil);
-  if (canRoll) rollLounge();
+  if (canRoll && !idleTransitions.busy()) rollLounge();
   const want = resolveState();
-  if (want && (want !== cur || force) && states[want]) play(want, { once: isMediaPerformance(want) });
+  if (!want || !states[want]) return;
+  if (force && want === cur) {
+    idleTransitions.cancel();
+    play(want, { once: isMediaPerformance(want), force:true });
+    return;
+  }
+  const allow = !customSkin && !animationLoop.enabled && M.opts.auto && !M.dsh &&
+    !M.dragging && !M.menuOpen && !M.walking && !M.react && !M.taskId &&
+    !M.media.playing && now() - M.lastInteract >= IDLE_HOLD_MS && want === M.lounge;
+  idleTransitions.update(cur, want, allow);
 }
 setInterval(function () { tick(false); }, 150);
 
@@ -1051,6 +1079,7 @@ T.event.listen('media:state', function (e) {
 function suspendPet(on) {
   if (on === M.gameMode) return;
   M.gameMode = on;
+  if (on) idleTransitions.cancel();
   clearMedia();
   M.react = null;
   M.taskId = null;

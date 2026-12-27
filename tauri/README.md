@@ -1,9 +1,11 @@
 # 猫鲸桌宠 · Tauri (Rust) 版
 
-> 这是与 Electron 主线**并行**的 Rust 分支：功能对齐 v0.7.0，独立构建、独立运行，
-> 不改动主线的 `app/`、`web/`、`skin-editor/`。主线仍在 `main`，本目录只存在于 `feat/tauri-rust`。
+> 这是与 Electron 主线**并行**的 Rust 分支：独立构建、独立运行，
+> 内置视频与主线共用，走路两段在本分支的 `tauri/frontend/assets/`。主线仍在 `main`，本目录只存在于 `feat/tauri-rust`。
 
-当前 exe 为 **5.30 MiB（5,561,856 字节）**。SAO 菜单已按原版重做为四列、五分类 21 项；文件搜索和聊天使用原版风格独立浮窗，综合面板保留系统监控、环境自检、角色卡和 Agent 看板等功能。
+v0.8.7 重制了 28 段动作，为睁眼摇尾、闭眼摇尾、打盹、坐椅和看书各增加两段进出过渡。拖动可以立即打断过渡。
+
+SAO 菜单已按原版重做为四列、五分类 21 项；文件搜索和聊天使用原版风格独立浮窗，综合面板保留系统监控、环境自检、角色卡和 Agent 看板等功能。
 
 双击 `catwhale-poc.exe` 运行。目标机需要 WebView2 Runtime，Windows 11 通常已自带。
 
@@ -41,7 +43,7 @@ tauri/
 catwhale-poc.exe          主程序
 WebView2Loader.dll        必须与 exe 同目录（Tauri 依赖）
 assets/es.exe             Everything 搜索组件（不入库，发布包内附）
-frontend/assets/          28 个外置内置回落 WebM（其中 walk_left/walk_right 随仓库入库）
+frontend/assets/          38 段内置透明 WebM（其中 walk_left/walk_right 随仓库入库）
 ```
 
 `builtin_asset_dir()` 返回的是 **frontend 目录本身**，前端再拼 `assets/<name>`。
@@ -194,11 +196,11 @@ python ev.py C 'window.__chatTest.ready'
 mkdir -p tauri/frontend/assets
 cp web/assets/video/*.webm tauri/frontend/assets/
 
-# 2) 一键构建（复制 HTML 到 frontend-embed、映射临时盘符、输出 tmp/dist）
+# 2) 一键构建（复制界面和过渡脚本到 frontend-embed、映射临时盘符、输出 tmp/dist）
 cd tauri && bash scripts/build-walk.sh
 ```
 
-`build.sh` 会把六个 HTML 复制到 `tauri/frontend-embed/` 供内嵌。
+`build.sh` 会把七个 HTML 和 `idle-transitions.js` 复制到 `tauri/frontend-embed/` 供内嵌。
 `scripts/build-walk.sh` 使用 `CATWHALE_TOOLCHAIN` 指定的 GNU 工具链目录，
 把中文仓库路径临时映射成盘符（mingw ld 不能处理中文输出路径），产物落到
 `tauri-src/tmp/dist/`；target 复用工具链既有的 ASCII 缓存目录。

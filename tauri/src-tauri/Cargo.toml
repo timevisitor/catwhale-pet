@@ -1,6 +1,6 @@
 [package]
 name = "catwhale-poc"
-version = "0.8.6"
+version = "0.8.7"
 edition = "2021"
 description = "Catwhale desktop pet (Tauri)"
 

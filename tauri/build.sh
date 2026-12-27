@@ -6,18 +6,14 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE" || exit 1
 
-# 回落视频不重复入库：首次构建前从主线复制
-if [ ! -d "frontend/assets" ] || [ -z "$(ls -A frontend/assets 2>/dev/null)" ]; then
-  echo "frontend/assets 为空，尝试从主线 web/assets/video 复制回落视频"
-  mkdir -p frontend/assets || exit 1
-  cp "$HERE/../web/assets/video/"*.webm frontend/assets/ || { echo "复制回落视频失败"; exit 1; }
-fi
-# 仓库里只入库了 walk_left/walk_right 两段，其余 26 段要补齐；
-# 只补缺失的，不覆盖已有文件。
-for f in "$HERE/../web/assets/video/"*.webm; do
-  [ -e "$f" ] || continue
-  base=$(basename "$f")
-  [ -f "frontend/assets/$base" ] || cp "$f" "frontend/assets/$base" || exit 1
+# 更新内置动画，走路两段保存在 frontend/assets，其余素材来自 web。
+mkdir -p frontend/assets || exit 1
+cp "$HERE/../web/assets/video/"*.webm frontend/assets/ || exit 1
+for pose in tail_open tail_closed doze sit_chair read; do
+  for direction in in out; do
+    clip="frontend/assets/${direction}_${pose}.webm"
+    [ -s "$clip" ] || { echo "缺少过渡动作 $clip"; exit 1; }
+  done
 done
 
 # 逐个核对 index.html 里引用的每个 assets/*.webm 是否真在 frontend/assets。
@@ -44,11 +40,11 @@ if [ ! -f "$EDGE_SRC/build.py" ]; then
   exit 1
 fi
 
-# 只把七个 HTML 交给 Tauri 内嵌；28 个回落 WebM 必须外置，
+# 内嵌七个 HTML 和过渡调度脚本，38 段 WebM 外置，
 # 否则 PE .rdata 增加约 65 MiB。构建路径必须是纯 ASCII，mingw 的 ld 处理中文路径会失败。
 EMBED="$HERE/frontend-embed"
 mkdir -p "$EMBED" || exit 1
-cp frontend/index.html frontend/sao.html frontend/panel.html frontend/search.html frontend/chat.html frontend/walk-select.html frontend/island.html "$EMBED/" || exit 1
+cp frontend/index.html frontend/sao.html frontend/panel.html frontend/search.html frontend/chat.html frontend/walk-select.html frontend/island.html frontend/idle-transitions.js "$EMBED/" || exit 1
 
 cd "$HERE/src-tauri" || exit 1
 TARGET_DIR="${CARGO_TARGET_DIR:-$HERE/src-tauri/target}"
